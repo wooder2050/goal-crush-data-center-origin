@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { buildDetailedStatsFromActions } from '@/features/matches/server/action-detailed-stats';
+import { parseActionSource } from '@/features/matches/server/action-source';
+import { rateDetailedStats } from '@/features/matches/server/stat-ratings';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
 
-// GET /api/matches/[match_id]/ratings - DB에 저장된 평점 조회 (public)
+// GET /api/matches/[match_id]/ratings?source=AI - DB에 저장된 평점 조회 (public)
+// source=AI: AI 플레이로 계산한 상세 통계에 같은 공식을 적용해 그 자리에서 계산(저장 안 함 — 랭킹·평균에 섞이지 않게)
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: { match_id: string } }
 ) {
   try {
@@ -14,6 +18,16 @@ export async function GET(
       return NextResponse.json({ error: 'Invalid match ID' }, { status: 400 });
     }
     const matchId = Number(params.match_id);
+
+    if (
+      parseActionSource(new URL(request.url).searchParams.get('source')) ===
+      'AI'
+    ) {
+      const aiStats = await buildDetailedStatsFromActions(matchId, 'AI');
+      const ratings =
+        aiStats.length > 0 ? await rateDetailedStats(matchId, aiStats) : [];
+      return NextResponse.json({ match_id: matchId, source: 'AI', ratings });
+    }
 
     const cachedRatings = await prisma.playerMatchRating.findMany({
       where: { match_id: matchId },
