@@ -1,12 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { buildDetailedStatsFromActions } from '@/features/matches/server/action-detailed-stats';
+import { parseActionSource } from '@/features/matches/server/action-source';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
 
-// GET /api/matches/[match_id]/detailed-stats - 특정 경기의 상세 통계 조회 (public)
+// GET /api/matches/[match_id]/detailed-stats?source=AI - 특정 경기의 상세 통계 조회 (public)
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: { match_id: string } }
 ) {
   try {
@@ -14,6 +16,16 @@ export async function GET(
 
     if (isNaN(matchId)) {
       return NextResponse.json({ error: 'Invalid match ID' }, { status: 400 });
+    }
+
+    // ?source=AI: AI 플레이 기록으로 계산한 통계(운영자 상세 기록과 따로)
+    const source = parseActionSource(
+      new URL(request.url).searchParams.get('source')
+    );
+    if (source === 'AI') {
+      return NextResponse.json(
+        await buildDetailedStatsFromActions(matchId, 'AI')
+      );
     }
 
     // 상세 통계 목록 조회

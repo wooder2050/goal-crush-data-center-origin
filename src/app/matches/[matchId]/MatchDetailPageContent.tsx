@@ -49,7 +49,7 @@ function RecordCoverageNote({ coverage }: { coverage: MatchRecordCoverage }) {
     sentences.push(
       manualActions === 0
         ? `플레이는 ${aiLabel}가 경기 영상을 보고 기록했습니다(${aiNote}).`
-        : `플레이는 운영자 직접 기록과, 같은 경기를 ${aiLabel}가 영상을 보고 따로 기록한 것(${aiNote})이 함께 있습니다. 통계 탭에서 나란히 볼 수 있고, 통계·평점은 직접 기록 기준입니다.`
+        : `플레이는 운영자 직접 기록과, 같은 경기를 ${aiLabel}가 영상을 보고 따로 기록한 것(${aiNote})이 함께 있습니다. 통계 탭에서 직접 기록과 AI 기록을 골라 볼 수 있고, 평점은 직접 기록 기준입니다.`
     );
     if (detailedStatsPlayers > 0) {
       sentences.push('상세 통계는 운영자가 직접 기록했습니다.');

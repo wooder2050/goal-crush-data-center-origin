@@ -3,7 +3,10 @@
 import { GoalWrapper } from '@/common/GoalWrapper';
 import { useGoalSuspenseQuery } from '@/hooks/useGoalQuery';
 
-import { getMatchDetailedStatsPrisma } from '../../api-prisma';
+import {
+  type ActionSourceType,
+  getMatchDetailedStatsPrisma,
+} from '../../api-prisma';
 import CoachHeadToHeadList from './CoachHeadToHeadList';
 import CoachHeadToHeadListSkeleton from './CoachHeadToHeadListSkeleton';
 import CoachHeadToHeadSection from './CoachHeadToHeadSection';
@@ -30,6 +33,7 @@ export default function HeadToHeadOrTeamStatsSection({
   homeTeamSecondaryColor,
   awayTeamPrimaryColor,
   awayTeamSecondaryColor,
+  source,
 }: {
   matchId: number;
   homeTeamId: number;
@@ -44,14 +48,17 @@ export default function HeadToHeadOrTeamStatsSection({
   homeTeamSecondaryColor?: string;
   awayTeamPrimaryColor?: string;
   awayTeamSecondaryColor?: string;
+  /** AI면 AI 플레이 기록으로 계산한 팀 통계·점유율 */
+  source?: ActionSourceType;
 }) {
   const { data: stats } = useGoalSuspenseQuery(getMatchDetailedStatsPrisma, [
     matchId,
   ]);
 
-  if (stats && stats.length > 0) {
+  if (source === 'AI' || (stats && stats.length > 0)) {
     return (
       <MatchDetailedStatsSection
+        source={source}
         matchId={matchId}
         homeTeamId={homeTeamId}
         awayTeamId={awayTeamId}

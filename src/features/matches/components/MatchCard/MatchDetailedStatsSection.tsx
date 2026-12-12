@@ -14,6 +14,8 @@ import { useGoalSuspenseQuery } from '@/hooks/useGoalQuery';
 import { cn, getRatingBgColor, getRatingTextColor } from '@/lib/utils';
 
 import {
+  type ActionSourceType,
+  getMatchAiDetailedStatsPrisma,
   getMatchDetailedStatsPrisma,
   getMatchRatingsPrisma,
   getMatchXtRatingsPrisma,
@@ -43,6 +45,8 @@ interface MatchDetailedStatsSectionProps {
   homeScore?: number | null;
   awayScore?: number | null;
   variant?: 'team-comparison' | 'player-stats' | 'all';
+  /** AI면 AI 플레이 기록으로 계산한 통계를 보여 준다(기본: 운영자 상세 기록) */
+  source?: ActionSourceType;
   homeTeamPrimaryColor?: string;
   homeTeamSecondaryColor?: string;
   awayTeamPrimaryColor?: string;
@@ -1247,15 +1251,19 @@ export default function MatchDetailedStatsSection({
   homeScore,
   awayScore,
   variant = 'all',
+  source = 'MANUAL',
   homeTeamPrimaryColor = '#000000',
   homeTeamSecondaryColor = '#FFFFFF',
   awayTeamPrimaryColor = '#6B7280',
   awayTeamSecondaryColor = '#FFFFFF',
 }: MatchDetailedStatsSectionProps) {
   const [ratingType, setRatingType] = useState<'stats' | 'xt'>('stats');
-  const { data: stats } = useGoalSuspenseQuery(getMatchDetailedStatsPrisma, [
-    matchId,
-  ]);
+  const { data: stats } = useGoalSuspenseQuery(
+    source === 'AI'
+      ? getMatchAiDetailedStatsPrisma
+      : getMatchDetailedStatsPrisma,
+    [matchId]
+  );
 
   // 평점 데이터 조회 (선수별 통계 테이블에 평점 컬럼 표시용)
   const { data: ratingsData } = useGoalSuspenseQuery(getMatchRatingsPrisma, [
