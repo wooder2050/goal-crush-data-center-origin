@@ -126,7 +126,10 @@ export async function buildDetailedStatsFromActions(
       }
     }
     // 프리킥은 골이 된 것만 슛으로(나머지는 패스로 셈)
-    if (SHOT_LIKE.has(a.action_type) && (a.action_type !== 'FREE_KICK' || goal)) {
+    if (
+      SHOT_LIKE.has(a.action_type) &&
+      (a.action_type !== 'FREE_KICK' || goal)
+    ) {
       row.shots += 1;
       if (ok || goal) row.shots_on_target += 1;
     }
@@ -138,7 +141,8 @@ export async function buildDetailedStatsFromActions(
       for (let j = i - 1; j >= 0; j -= 1) {
         const p = actions[j];
         if (p.period_id !== a.period_id || p.team_id !== a.team_id) break;
-        if (p.action_type === 'RECEIVE' || p.action_type === 'DRIBBLE') continue;
+        if (p.action_type === 'RECEIVE' || p.action_type === 'DRIBBLE')
+          continue;
         if (
           PASS_LIKE.has(p.action_type) &&
           p.result === 'SUCCESS' &&
