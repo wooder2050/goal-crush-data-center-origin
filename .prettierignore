@@ -1,2 +1,5 @@
 pnpm-lock.yaml
 backend/
+
+# AI 기록 프롬프트: __HOME__ 같은 자리 표시를 prettier가 굵은 글씨로 바꾸지 않게
+scripts/ai-actions/prompt.*.md
