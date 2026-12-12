@@ -1,12 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { invalidateXtGridCache } from '@/features/matches/lib/xT/xtGrid';
+import {
+  getPrimaryActionSource,
+  parseActionSource,
+} from '@/features/matches/server/action-source';
 import { adminAuthErrorResponse, requireAdminAuth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 
 // GET /api/admin/matches/[match_id]/actions - 경기 이벤트 액션 조회
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: { match_id: string } }
 ) {
   try {
@@ -18,8 +22,13 @@ export async function GET(
       return NextResponse.json({ error: 'Invalid match ID' }, { status: 400 });
     }
 
+    // 직접 기록과 AI 기록이 함께 있으면 섞지 않음: ?source=AI|MANUAL, 없으면 대표 기록(직접 기록 우선)
+    const source =
+      parseActionSource(new URL(request.url).searchParams.get('source')) ??
+      (await getPrimaryActionSource(matchId)) ??
+      'MANUAL';
     const actions = await prisma.matchAction.findMany({
-      where: { match_id: matchId },
+      where: { match_id: matchId, source },
       include: {
         player: {
           select: {
@@ -103,11 +112,12 @@ export async function POST(
       return NextResponse.json({ error: 'Match not found' }, { status: 404 });
     }
 
-    // 현재 피리어드의 최대 action_index 조회
+    // 현재 피리어드의 최대 action_index 조회 — 관리자 화면 입력은 직접 기록(MANUAL)
     const maxIndex = await prisma.matchAction.aggregate({
       where: {
         match_id: matchId,
         period_id: body.period_id,
+        source: 'MANUAL',
       },
       _max: {
         action_index: true,
@@ -121,6 +131,7 @@ export async function POST(
         match_id: matchId,
         period_id: body.period_id,
         action_index: newIndex,
+        source: 'MANUAL',
         time_seconds: body.time_seconds,
         player_id: body.player_id,
         team_id: body.team_id,
@@ -192,10 +203,15 @@ export async function DELETE(
     const { searchParams } = new URL(request.url);
     const periodId = searchParams.get('period_id');
 
-    // 마지막 액션 찾기
+    // 마지막 액션 찾기 — 화면에 보이는 기록(대표 기록)의 마지막
+    const source =
+      parseActionSource(searchParams.get('source')) ??
+      (await getPrimaryActionSource(matchId)) ??
+      'MANUAL';
     const lastAction = await prisma.matchAction.findFirst({
       where: {
         match_id: matchId,
+        source,
         ...(periodId ? { period_id: parseInt(periodId) } : {}),
       },
       orderBy: [

@@ -1,5 +1,10 @@
 import { prisma } from '@/lib/prisma';
 
+import {
+  type ActionSourceValue,
+  getPrimaryActionSource,
+} from './action-source';
+
 // 피치 크기 (골때녀 풋살 규격)
 const PITCH_WIDTH = 40;
 const PITCH_HEIGHT = 20;
@@ -59,8 +64,13 @@ export interface TeamPassNetworkData {
  * 경기 패스 네트워크 데이터 계산 (admin 라우트와 회원용 라우트가 공유)
  */
 export async function buildMatchPassMap(
-  matchId: number
+  matchId: number,
+  source?: ActionSourceValue | null
 ): Promise<TeamPassNetworkData[]> {
+  // 출처를 안 주면 대표 기록(직접 기록 우선) — 두 기록을 합치면 패스 수가 두 배가 됨
+  const actionSource =
+    source ?? (await getPrimaryActionSource(matchId)) ?? 'MANUAL';
+
   // 경기 정보 가져오기 (is_sides_swapped 확인)
   const match = await prisma.match.findUnique({
     where: { match_id: matchId },
@@ -73,6 +83,7 @@ export async function buildMatchPassMap(
   const actions = await prisma.matchAction.findMany({
     where: {
       match_id: matchId,
+      source: actionSource,
     },
     include: {
       player: {

@@ -688,6 +688,19 @@ export interface MatchDetailedStats {
   };
 }
 
+// AI 플레이 기록으로 계산한 상세 통계 — 통계 탭 「AI 기록」 전환용
+export const getMatchAiDetailedStatsPrisma = async (
+  matchId: number
+): Promise<MatchDetailedStats[]> => {
+  const response = await fetch(
+    apiUrl(`/api/matches/${matchId}/detailed-stats?source=AI`)
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to fetch AI detailed stats: ${response.status}`);
+  }
+  return response.json();
+};
+
 // Get match detailed stats (public)
 export const getMatchDetailedStatsPrisma = async (
   matchId: number
@@ -743,6 +756,46 @@ export const getMatchPassMapPrisma = async (
   if (!response.ok) {
     if (response.status === 404) return [];
     throw new Error(`Failed to fetch pass map: ${response.status}`);
+  }
+  return response.json();
+};
+
+export type ActionSourceType = 'MANUAL' | 'AI';
+
+// 출처(직접 기록/AI 기록)를 골라 패스맵 조회 — 두 기록을 함께 보여 줄 때
+export const getMatchPassMapBySourcePrisma = async ({
+  matchId,
+  source,
+}: {
+  matchId: number;
+  source: ActionSourceType;
+}): Promise<TeamPassNetworkData[]> => {
+  const response = await fetch(
+    apiUrl(`/api/matches/${matchId}/pass-map?source=${source}`)
+  );
+  if (!response.ok) {
+    if (response.status === 404) return [];
+    throw new Error(`Failed to fetch pass map: ${response.status}`);
+  }
+  return response.json();
+};
+
+export interface MatchActionSources {
+  match_id: number;
+  manual_count: number;
+  ai_count: number;
+  ai_runs: { model: string; is_reviewed: boolean; action_count: number }[];
+}
+
+// 플레이 기록 출처별 건수와 AI 실행 정보
+export const getMatchActionSourcesPrisma = async (
+  matchId: number
+): Promise<MatchActionSources> => {
+  const response = await fetch(
+    apiUrl(`/api/matches/${matchId}/action-sources`)
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to fetch action sources: ${response.status}`);
   }
   return response.json();
 };

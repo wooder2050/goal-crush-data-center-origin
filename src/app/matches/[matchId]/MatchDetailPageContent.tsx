@@ -28,12 +28,16 @@ function RecordCoverageNote({ coverage }: { coverage: MatchRecordCoverage }) {
   if (detailedStatsPlayers === 0 && actions === 0 && ratedPlayers === 0) {
     return null;
   }
+  const manualActions = actions - aiActions;
+  // 직접 기록과 AI 기록이 함께 있으면 두 기록을 따로 센다(합치면 같은 플레이가 두 번 셈)
+  const both = manualActions > 0 && aiActions > 0;
   const parts = [
     detailedStatsPlayers > 0 && `선수 ${detailedStatsPlayers}명 상세 통계`,
-    actions > 0 && `플레이 ${actions.toLocaleString('ko-KR')}건`,
+    both
+      ? `플레이 직접 기록 ${manualActions.toLocaleString('ko-KR')}건 · AI 기록 ${aiActions.toLocaleString('ko-KR')}건`
+      : actions > 0 && `플레이 ${actions.toLocaleString('ko-KR')}건`,
     ratedPlayers > 0 && `평점 ${ratedPlayers}명`,
   ].filter(Boolean);
-  const manualActions = actions - aiActions;
   const aiLabel = `AI(${aiModels.join(', ') || '모델 미상'})`;
   const aiNote = aiReviewed ? '운영자 검수 완료' : '운영자 검수 전';
   const sentences: string[] = [];
@@ -45,7 +49,7 @@ function RecordCoverageNote({ coverage }: { coverage: MatchRecordCoverage }) {
     sentences.push(
       manualActions === 0
         ? `플레이는 ${aiLabel}가 경기 영상을 보고 기록했습니다(${aiNote}).`
-        : `플레이 중 ${aiActions.toLocaleString('ko-KR')}건은 ${aiLabel}가 경기 영상을 보고 기록했고(${aiNote}), 나머지는 운영자가 직접 기록했습니다.`
+        : `플레이는 운영자 직접 기록과, 같은 경기를 ${aiLabel}가 영상을 보고 따로 기록한 것(${aiNote})이 함께 있습니다. 통계 탭에서 직접 기록과 AI 기록을 골라 볼 수 있고, 평점은 직접 기록 기준입니다.`
     );
     if (detailedStatsPlayers > 0) {
       sentences.push('상세 통계는 운영자가 직접 기록했습니다.');

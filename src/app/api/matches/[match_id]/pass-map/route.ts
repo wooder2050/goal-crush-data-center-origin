@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { parseActionSource } from '@/features/matches/server/action-source';
 import { buildMatchPassMap } from '@/features/matches/server/pass-map';
 
 export const dynamic = 'force-dynamic';
 
-// GET /api/matches/[match_id]/pass-map - 패스 네트워크 (public)
+// GET /api/matches/[match_id]/pass-map?source= - 패스 네트워크 (public)
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: { match_id: string } }
 ) {
   try {
@@ -19,7 +20,11 @@ export async function GET(
       );
     }
 
-    const result = await buildMatchPassMap(matchId);
+    // ?source=MANUAL|AI — 없으면 대표 기록(직접 기록 우선)
+    const source = parseActionSource(
+      new URL(request.url).searchParams.get('source')
+    );
+    const result = await buildMatchPassMap(matchId, source);
     return NextResponse.json(result);
   } catch (error) {
     console.error('패스맵 조회 오류:', error);

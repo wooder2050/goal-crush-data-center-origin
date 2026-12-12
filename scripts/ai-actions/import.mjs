@@ -2,6 +2,7 @@
 // 사용: node scripts/ai-actions/import.mjs <match_id> [--apply] [--replace-ai]
 //   --apply       실제로 DB에 쓴다(실행 기록 1건 + 액션)
 //   --replace-ai  이 경기의 기존 AI 기록(액션·실행 기록)을 지우고 새로 넣는다. 직접 기록은 건드리지 않음
+// 직접 기록이 있는 경기에도 넣을 수 있다(출처별로 따로 저장 — 통계·평점은 직접 기록 기준, 화면에서 나란히 비교).
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -205,11 +206,23 @@ if (!apply) {
   process.exit(0);
 }
 if (hasManual)
-  throw new Error('이 경기에는 직접 기록이 있음 — AI 기록을 섞지 않음');
+  console.log('직접 기록이 있는 경기 — AI 기록을 따로(source=AI) 함께 저장');
 if (hasAi && !replaceAi)
   throw new Error('이미 AI 기록이 있음 — 바꾸려면 --replace-ai');
 
 const swapped = !cfg.home_attacks_right_first;
+// 직접 기록이 있으면 경기의 진영 정보(is_sides_swapped)는 직접 기록 기준이라 바꾸지 않고,
+// 방향이 다르면 AI 좌표를 뒤집어(x→40-x, y→20-y) 직접 기록과 같은 기준에 맞춘다
+const mirror = hasManual && m.is_sides_swapped !== swapped;
+if (mirror) {
+  for (const r of rows) {
+    r.start_x = 40 - r.start_x;
+    r.start_y = 20 - r.start_y;
+    if (r.end_x !== null) r.end_x = 40 - r.end_x;
+    if (r.end_y !== null) r.end_y = 20 - r.end_y;
+  }
+  console.log('AI 좌표를 직접 기록 진영 기준으로 뒤집음');
+}
 await prisma.$transaction(
   async (tx) => {
     if (replaceAi) {
@@ -240,7 +253,7 @@ await prisma.$transaction(
       })),
     });
     // 좌표는 화면 기준이라 전반 공격 방향을 경기 정보에 맞춰 둔다
-    if (m.is_sides_swapped !== swapped) {
+    if (!hasManual && m.is_sides_swapped !== swapped) {
       await tx.match.update({
         where: { match_id: matchId },
         data: { is_sides_swapped: swapped },

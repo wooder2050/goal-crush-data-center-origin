@@ -1,3 +1,4 @@
+import { getPrimaryActionSource } from '@/features/matches/server/action-source';
 import { prisma } from '@/lib/prisma';
 
 import { getPositionText } from '../matchUtils';
@@ -89,8 +90,9 @@ export async function calculateMatchXtRatings(
     }
   }
 
+  const primarySource = (await getPrimaryActionSource(matchId)) ?? 'MANUAL';
   const rawActions = await prisma.matchAction.findMany({
-    where: { match_id: matchId },
+    where: { match_id: matchId, source: primarySource },
     orderBy: [{ period_id: 'asc' }, { action_index: 'asc' }],
   });
 

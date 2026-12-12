@@ -6,21 +6,19 @@ import { PassMap } from '@/features/event-actions/components/PassMap';
 import { useGoalSuspenseQuery } from '@/hooks/useGoalQuery';
 
 import {
+  type ActionSourceType,
+  getMatchPassMapBySourcePrisma,
   getMatchPassMapPrisma,
   type TeamPassNetworkData,
 } from '../../api-prisma';
 
-function PassMapSectionInner({
-  matchId,
+function PassMapGrid({
+  passMapData,
   homeTeamId,
 }: {
-  matchId: number;
+  passMapData: TeamPassNetworkData[];
   homeTeamId: number;
 }) {
-  const { data: passMapData } = useGoalSuspenseQuery(getMatchPassMapPrisma, [
-    matchId,
-  ]) as { data: TeamPassNetworkData[] };
-
   if (
     !passMapData ||
     passMapData.length === 0 ||
@@ -73,16 +71,56 @@ function PassMapSectionInner({
   );
 }
 
-export default function PassMapSection({
+/** 출처를 안 주면 대표 기록(직접 기록 우선) */
+function DefaultPassMap({
   matchId,
   homeTeamId,
 }: {
   matchId: number;
   homeTeamId: number;
 }) {
+  const { data } = useGoalSuspenseQuery(getMatchPassMapPrisma, [matchId]) as {
+    data: TeamPassNetworkData[];
+  };
+  return <PassMapGrid passMapData={data} homeTeamId={homeTeamId} />;
+}
+
+function SourcePassMap({
+  matchId,
+  homeTeamId,
+  source,
+}: {
+  matchId: number;
+  homeTeamId: number;
+  source: ActionSourceType;
+}) {
+  const { data } = useGoalSuspenseQuery(getMatchPassMapBySourcePrisma, [
+    { matchId, source },
+  ]) as { data: TeamPassNetworkData[] };
+  return <PassMapGrid passMapData={data} homeTeamId={homeTeamId} />;
+}
+
+export default function PassMapSection({
+  matchId,
+  homeTeamId,
+  source,
+}: {
+  matchId: number;
+  homeTeamId: number;
+  /** 통계 탭에서 직접 기록/AI 기록을 골랐을 때 */
+  source?: ActionSourceType;
+}) {
   return (
     <GoalWrapper fallback={null}>
-      <PassMapSectionInner matchId={matchId} homeTeamId={homeTeamId} />
+      {source ? (
+        <SourcePassMap
+          matchId={matchId}
+          homeTeamId={homeTeamId}
+          source={source}
+        />
+      ) : (
+        <DefaultPassMap matchId={matchId} homeTeamId={homeTeamId} />
+      )}
     </GoalWrapper>
   );
 }
