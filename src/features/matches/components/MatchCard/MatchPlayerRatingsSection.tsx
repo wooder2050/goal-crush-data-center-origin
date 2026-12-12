@@ -55,7 +55,7 @@ function StatsPlayerRatingRow({
   const posCode = getPositionText(player.position);
 
   return (
-    <div className="flex items-center gap-2.5 py-1.5 border-b border-gray-100 last:border-0">
+    <div className="flex items-center gap-2 py-1.5 border-b border-gray-100 last:border-0">
       {/* 프로필 이미지 */}
       <div className="flex-shrink-0">
         {player.profile_image_url ? (
@@ -95,24 +95,26 @@ function StatsPlayerRatingRow({
             {posCode}
           </span>
         </div>
-      </div>
-
-      {/* 골/어시스트/카드 아이콘 */}
-      <div className="flex items-center gap-0.5 overflow-hidden">
-        {player.goals > 0 &&
-          Array.from({ length: player.goals }).map((_, i) => (
-            <span key={`g${i}`} className="text-[10px]">
-              ⚽
-            </span>
-          ))}
-        {player.assists > 0 &&
-          Array.from({ length: player.assists }).map((_, i) => (
-            <span key={`a${i}`} className="text-[10px]">
-              🎯
-            </span>
-          ))}
-        {player.yellow_cards > 0 && <span className="text-[10px]">🟨</span>}
-        {player.red_cards > 0 && <span className="text-[10px]">🟥</span>}
+        {/* 골/어시스트/카드 아이콘 — 이름 줄이 좁아 말줄임 되지 않게 아랫줄에 */}
+        {(player.goals > 0 ||
+          player.assists > 0 ||
+          player.yellow_cards > 0 ||
+          player.red_cards > 0) && (
+          <div className="mt-0.5 flex flex-wrap items-center gap-0.5 leading-none">
+            {Array.from({ length: player.goals }).map((_, i) => (
+              <span key={`g${i}`} className="text-[10px]">
+                ⚽
+              </span>
+            ))}
+            {Array.from({ length: player.assists }).map((_, i) => (
+              <span key={`a${i}`} className="text-[10px]">
+                🎯
+              </span>
+            ))}
+            {player.yellow_cards > 0 && <span className="text-[10px]">🟨</span>}
+            {player.red_cards > 0 && <span className="text-[10px]">🟥</span>}
+          </div>
+        )}
       </div>
 
       <RankText rank={rank} />
@@ -142,7 +144,7 @@ function XtPlayerRatingRow({
   const posCode = getPositionText(player.position);
 
   return (
-    <div className="flex items-center gap-2.5 py-1.5 border-b border-gray-100 last:border-0">
+    <div className="flex items-center gap-2 py-1.5 border-b border-gray-100 last:border-0">
       {/* 프로필 이미지 */}
       <div className="flex-shrink-0">
         {player.profile_image_url ? (
