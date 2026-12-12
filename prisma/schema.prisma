@@ -226,6 +226,7 @@ model Match {
   substitutions               Substitution[]
   match_actions               MatchAction[]
   match_periods               MatchPeriod[]
+  action_recording_runs       ActionRecordingRun[]
   player_match_ratings        PlayerMatchRating[]
   player_match_xt_ratings     PlayerMatchXtRating[]
   channel_videos              ChannelVideo[]
@@ -1166,31 +1167,35 @@ enum BodyPart {
 model MatchAction {
   action_id    Int          @id @default(autoincrement())
   match_id     Int
-  period_id    Int          // 전반(1), 후반(2), 연장(3,4)
-  action_index Int          // 해당 경기 내 액션 순서
-  time_seconds Float        // 경기 시간 (초 단위)
+  period_id    Int // 전반(1), 후반(2), 연장(3,4)
+  action_index Int // 해당 경기 내 액션 순서
+  time_seconds Float // 경기 시간 (초 단위)
   player_id    Int
   team_id      Int
   action_type  ActionType
   result       ActionResult
   body_part    BodyPart?
-  start_x      Float        // 시작 X 좌표 (0-40)
-  start_y      Float        // 시작 Y 좌표 (0-20)
-  end_x        Float?       // 종료 X 좌표
-  end_y        Float?       // 종료 Y 좌표
+  start_x      Float // 시작 X 좌표 (0-40)
+  start_y      Float // 시작 Y 좌표 (0-20)
+  end_x        Float? // 종료 X 좌표
+  end_y        Float? // 종료 Y 좌표
   description  String?
   is_set_piece Boolean      @default(false)
+  source       ActionSource @default(MANUAL) // 직접 기록(MANUAL) / AI 기록(AI)
+  ai_run_id    Int? // AI 기록이면 만든 실행(action_recording_runs)
   created_at   DateTime     @default(now()) @db.Timestamptz(6)
 
-  match  Match  @relation(fields: [match_id], references: [match_id], onDelete: Cascade)
-  player Player @relation(fields: [player_id], references: [player_id], onDelete: Cascade)
-  team   Team   @relation(fields: [team_id], references: [team_id], onDelete: Cascade)
+  match  Match               @relation(fields: [match_id], references: [match_id], onDelete: Cascade)
+  ai_run ActionRecordingRun? @relation(fields: [ai_run_id], references: [run_id], onDelete: SetNull)
+  player Player              @relation(fields: [player_id], references: [player_id], onDelete: Cascade)
+  team   Team                @relation(fields: [team_id], references: [team_id], onDelete: Cascade)
 
   @@unique([match_id, period_id, action_index])
   @@index([match_id, time_seconds])
   @@index([player_id])
   @@index([team_id])
   @@index([action_type])
+  @@index([ai_run_id])
   @@map("match_actions")
 }
 
@@ -1273,4 +1278,31 @@ model ChannelVideo {
   @@index([match_id], map: "idx_channel_videos_match")
   @@index([published_at(sort: Desc)], map: "idx_channel_videos_published")
   @@map("channel_videos")
+}
+
+enum ActionSource {
+  MANUAL // 직접 기록
+  AI // AI가 경기 영상을 보고 기록
+}
+
+// AI 액션 기록 실행 이력: 어떤 모델·설정으로 만든 기록인지
+model ActionRecordingRun {
+  run_id         Int      @id @default(autoincrement())
+  match_id       Int
+  model          String   @db.VarChar(100) // 예: gpt-6.3-astra
+  prompt_version String   @db.VarChar(50)
+  frame_fps      Float // 초당 프레임 수
+  frame_height   Int // 프레임 세로 해상도(px)
+  video_url      String?  @db.VarChar(1000)
+  tokens_used    Int?
+  action_count   Int      @default(0)
+  is_reviewed    Boolean  @default(false) // 사람이 검수했는지
+  notes          String?
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+
+  match         Match         @relation(fields: [match_id], references: [match_id], onDelete: Cascade)
+  match_actions MatchAction[]
+
+  @@index([match_id])
+  @@map("action_recording_runs")
 }
