@@ -1,5 +1,7 @@
+import { Prisma } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 
+import { primarySourceSql } from '@/features/matches/server/action-source';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
@@ -59,6 +61,7 @@ export async function GET(request: NextRequest) {
       JOIN teams at ON m.away_team_id = at.team_id
       JOIN player_match_stats pms ON pms.match_id = m.match_id AND pms.player_id = ${playerId}
       WHERE a.player_id = ${playerId}
+        AND ${Prisma.raw(primarySourceSql('a'))}
       GROUP BY m.match_id, m.match_date, s.season_name,
                pms.team_id, m.home_team_id,
                ht.team_name, at.team_name, ht.logo, at.logo,
@@ -97,10 +100,11 @@ export async function GET(request: NextRequest) {
         start_x, start_y, end_x, end_y,
         result::text as result,
         time_seconds
-      FROM match_actions
-      WHERE player_id = ${playerId}
-        AND match_id = ${targetMatchId}
-        AND action_type = 'PASS'
+      FROM match_actions pa
+      WHERE pa.player_id = ${playerId}
+        AND pa.match_id = ${targetMatchId}
+        AND pa.action_type = 'PASS'
+        AND ${Prisma.raw(primarySourceSql('pa'))}
       ORDER BY time_seconds
     `;
 

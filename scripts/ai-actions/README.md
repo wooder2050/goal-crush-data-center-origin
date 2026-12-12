@@ -23,7 +23,7 @@
 4. `node scripts/ai-actions/import.mjs <match_id>`로 미리 본다.
    - 액션 수, 제외된 수, 골 목록이 나온다. 골 목록이 DB 점수와 맞는지 확인한다.
 5. `node scripts/ai-actions/import.mjs <match_id> --apply`로 저장한다.
-   - 직접 기록이 있는 경기에는 넣지 않는다.
+   - 직접 기록이 있는 경기에도 넣을 수 있다. 출처(`source`)별로 따로 저장되고, 통계·평점·파워 랭킹은 직접 기록 기준이다. 경기 상세 통계 탭 패스 네트워크에서 두 기록을 나란히 비교한다(2026-12-12 결정).
    - 다시 넣으려면 `--replace-ai`를 붙인다.
    - 사람이 검수한 뒤에는 `action_recording_runs.is_reviewed`를 true로 바꾼다.
 

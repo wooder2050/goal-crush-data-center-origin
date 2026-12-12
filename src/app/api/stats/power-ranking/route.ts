@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { primarySourceSql } from '@/features/matches/server/action-source';
 import { prisma } from '@/lib/prisma';
 
 /**
@@ -173,7 +174,7 @@ export async function GET(request: NextRequest) {
         END)::float as action_score
       FROM match_actions ma
       JOIN matches m ON ma.match_id = m.match_id
-      WHERE m.season_id = ${seasonId}
+      WHERE m.season_id = ${seasonId} AND ${primarySourceSql('ma')}
       GROUP BY ma.player_id, ma.match_id
     `);
     const actionMatchMap = new Map<string, number>();
@@ -196,6 +197,7 @@ export async function GET(request: NextRequest) {
       FROM match_actions ma
       JOIN matches m ON ma.match_id = m.match_id
       WHERE m.season_id = ${seasonId} AND ma.action_type = 'KEEPER_SAVE'
+        AND ${primarySourceSql('ma')}
       GROUP BY ma.player_id, ma.match_id
     `);
     const saveMatchMap = new Map<string, { total: number; success: number }>();

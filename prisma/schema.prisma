@@ -1190,7 +1190,7 @@ model MatchAction {
   player Player              @relation(fields: [player_id], references: [player_id], onDelete: Cascade)
   team   Team                @relation(fields: [team_id], references: [team_id], onDelete: Cascade)
 
-  @@unique([match_id, period_id, action_index])
+  @@unique([match_id, source, period_id, action_index]) // 직접 기록과 AI 기록은 순번을 따로 매김
   @@index([match_id, time_seconds])
   @@index([player_id])
   @@index([team_id])
