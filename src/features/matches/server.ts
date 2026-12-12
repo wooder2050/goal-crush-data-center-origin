@@ -24,6 +24,12 @@ export type MatchRecordCoverage = {
   detailedStatsPlayers: number;
   actions: number;
   ratedPlayers: number;
+  /** actions 중 AI가 경기 영상을 보고 기록한 건수 */
+  aiActions: number;
+  /** AI 기록을 만든 모델 이름(중복 제거) */
+  aiModels: string[];
+  /** AI 기록을 운영자가 모두 검수했는지 */
+  aiReviewed: boolean;
 };
 
 export type InitialMatchDetailData = {
@@ -240,6 +246,11 @@ export async function getInitialMatchDetailData(
     prisma.playerMatchDetailedStats.count({ where: { match_id: matchId } }),
     prisma.matchAction.count({ where: { match_id: matchId } }),
     prisma.playerMatchRating.count({ where: { match_id: matchId } }),
+    prisma.matchAction.count({ where: { match_id: matchId, source: 'AI' } }),
+    prisma.actionRecordingRun.findMany({
+      where: { match_id: matchId, match_actions: { some: {} } },
+      select: { model: true, is_reviewed: true },
+    }),
   ]);
   // 아래 조회가 먼저 실패해 await에 도달하지 못해도 unhandled rejection이 나지 않도록
   coveragePromise.catch(() => {});
@@ -416,11 +427,19 @@ export async function getInitialMatchDetailData(
     ];
   }
 
-  const [detailedStatsPlayers, actions, ratedPlayers] = await coveragePromise;
+  const [detailedStatsPlayers, actions, ratedPlayers, aiActions, aiRuns] =
+    await coveragePromise;
 
   return {
     match: serializedMatch,
     recentSeasonMatches,
-    recordCoverage: { detailedStatsPlayers, actions, ratedPlayers },
+    recordCoverage: {
+      detailedStatsPlayers,
+      actions,
+      ratedPlayers,
+      aiActions,
+      aiModels: Array.from(new Set(aiRuns.map((r) => r.model))),
+      aiReviewed: aiRuns.length > 0 && aiRuns.every((r) => r.is_reviewed),
+    },
   };
 }
