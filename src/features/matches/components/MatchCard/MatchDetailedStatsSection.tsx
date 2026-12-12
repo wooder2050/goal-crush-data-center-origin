@@ -16,6 +16,8 @@ import { cn, getRatingBgColor, getRatingTextColor } from '@/lib/utils';
 import {
   type ActionSourceType,
   getMatchAiDetailedStatsPrisma,
+  getMatchAiRatingsPrisma,
+  getMatchAiXtRatingsPrisma,
   getMatchDetailedStatsPrisma,
   getMatchRatingsPrisma,
   getMatchXtRatingsPrisma,
@@ -1266,21 +1268,20 @@ export default function MatchDetailedStatsSection({
   );
 
   // 평점 데이터 조회 (선수별 통계 테이블에 평점 컬럼 표시용)
-  const { data: ratingsData } = useGoalSuspenseQuery(getMatchRatingsPrisma, [
-    matchId,
-  ]);
+  const { data: ratingsData } = useGoalSuspenseQuery(
+    source === 'AI' ? getMatchAiRatingsPrisma : getMatchRatingsPrisma,
+    [matchId]
+  );
 
   // xT 평점 데이터 조회
   const { data: xtRatingsData } = useGoalSuspenseQuery(
-    getMatchXtRatingsPrisma,
+    source === 'AI' ? getMatchAiXtRatingsPrisma : getMatchXtRatingsPrisma,
     [matchId]
   );
 
   // 평점 Map 생성 (player_id -> rating) - ratingType에 따라 전환
   const playerRatings = new Map<number, number>();
-  if (source === 'AI') {
-    // AI 기록 통계에는 평점(직접 기록 기준)을 섞지 않음
-  } else if (ratingType === 'xt' && xtRatingsData?.ratings?.length) {
+  if (ratingType === 'xt' && xtRatingsData?.ratings?.length) {
     for (const r of xtRatingsData.ratings) {
       if (r.xt_rating > 0) {
         playerRatings.set(r.player_id, r.xt_rating);
@@ -1352,7 +1353,7 @@ export default function MatchDetailedStatsSection({
     ratingsData?.ratings && ratingsData.ratings.length > 0;
   const hasXtRatings =
     xtRatingsData?.ratings && xtRatingsData.ratings.length > 0;
-  const showRatingTabs = source !== 'AI' && !!(hasStatsRatings && hasXtRatings);
+  const showRatingTabs = !!(hasStatsRatings && hasXtRatings);
 
   // 선수별 통계만 표시 (양팀 나란히)
   if (variant === 'player-stats') {

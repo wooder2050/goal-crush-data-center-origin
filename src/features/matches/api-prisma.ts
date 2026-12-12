@@ -872,6 +872,31 @@ export const getMatchXtRatingsPrisma = async (
   return response.json();
 };
 
+// AI 플레이 기록으로 계산한 평점(저장하지 않고 그 자리에서 계산) — 평점 탭 「AI 기록」
+export const getMatchAiRatingsPrisma = async (
+  matchId: number
+): Promise<MatchRatingsResponse> => {
+  const response = await fetch(
+    apiUrl(`/api/matches/${matchId}/ratings?source=AI`)
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to fetch AI ratings: ${response.status}`);
+  }
+  return response.json();
+};
+
+export const getMatchAiXtRatingsPrisma = async (
+  matchId: number
+): Promise<MatchXtRatingsResponse> => {
+  const response = await fetch(
+    apiUrl(`/api/matches/${matchId}/xt-ratings?source=AI`)
+  );
+  if (!response.ok) {
+    throw new Error(`Failed to fetch AI xT ratings: ${response.status}`);
+  }
+  return response.json();
+};
+
 // ============== Match Timeline ==============
 
 export interface TimelineTeamInfo {

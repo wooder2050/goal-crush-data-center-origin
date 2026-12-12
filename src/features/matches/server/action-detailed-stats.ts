@@ -77,6 +77,7 @@ export async function buildDetailedStatsFromActions(
       penalty_goals: 0,
       penalty_misses: 0,
       penalty_saves: 0,
+      own_goals: 0,
       goals: 0,
       assists: 0,
       yellow_cards: 0,
@@ -153,6 +154,7 @@ export async function buildDetailedStatsFromActions(
         break;
       }
     }
+    if (a.result === 'OWN_GOAL') row.own_goals += 1;
     if (a.action_type === 'PENALTY_KICK' && a.result === 'FAIL') {
       row.penalty_misses += 1;
     }

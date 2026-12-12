@@ -21,6 +21,9 @@ import {
 import { getRatingBgColor, getRatingTextColor } from '@/lib/utils';
 
 import {
+  type ActionSourceType,
+  getMatchAiRatingsPrisma,
+  getMatchAiXtRatingsPrisma,
   getMatchRatingsPrisma,
   getMatchXtRatingsPrisma,
   type PlayerMatchRating,
@@ -36,6 +39,8 @@ interface Props {
   awayTeamName: string;
   homeTeamLogo?: string | null;
   awayTeamLogo?: string | null;
+  /** 직접 기록/AI 기록 중 어느 기록으로 계산한 평점인지 — 주면 제목 옆에 표시 */
+  source?: ActionSourceType;
 }
 
 function StatsPlayerRatingRow({
@@ -317,15 +322,19 @@ export default function MatchPlayerRatingsSection({
   awayTeamName,
   homeTeamLogo,
   awayTeamLogo,
+  source,
 }: Props) {
   const [ratingType, setRatingType] = useState<RatingType>('stats');
+  const isAi = source === 'AI';
 
-  const { data: statsData } = useGoalSuspenseQuery(getMatchRatingsPrisma, [
-    matchId,
-  ]);
-  const { data: xtData } = useGoalSuspenseQuery(getMatchXtRatingsPrisma, [
-    matchId,
-  ]);
+  const { data: statsData } = useGoalSuspenseQuery(
+    isAi ? getMatchAiRatingsPrisma : getMatchRatingsPrisma,
+    [matchId]
+  );
+  const { data: xtData } = useGoalSuspenseQuery(
+    isAi ? getMatchAiXtRatingsPrisma : getMatchXtRatingsPrisma,
+    [matchId]
+  );
 
   const hasStatsRatings = statsData && statsData.ratings.length > 0;
   const hasXtRatings = xtData && xtData.ratings.length > 0;
@@ -374,7 +383,20 @@ export default function MatchPlayerRatingsSection({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <h3 className="text-lg font-semibold text-gray-900">⭐ 선수 평점</h3>
+        <h3 className="flex items-center gap-2 text-lg font-semibold text-gray-900">
+          ⭐ 선수 평점
+          {source && (
+            <span
+              className={`rounded px-1.5 py-0.5 text-[11px] font-medium ${
+                isAi
+                  ? 'bg-indigo-50 text-indigo-700'
+                  : 'bg-gray-100 text-gray-600'
+              }`}
+            >
+              {isAi ? 'AI 기록 기준' : '직접 기록 기준'}
+            </span>
+          )}
+        </h3>
         {showTabs && (
           <RatingTypeTabs value={effectiveType} onValueChange={setRatingType} />
         )}

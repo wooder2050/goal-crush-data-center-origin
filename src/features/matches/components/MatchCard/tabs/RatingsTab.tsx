@@ -15,10 +15,9 @@ export default function RatingsTab({
   recordSource,
 }: {
   match: MatchWithTeams;
-  /** 직접 기록/AI 기록 전환 — AI 기록이면 평점 없이 AI로 계산한 선수별 상세 통계 */
+  /** 직접 기록/AI 기록 전환 — AI 기록이면 평점·선수별 상세 통계 모두 AI 기록으로 계산 */
   recordSource: RecordSourceState;
 }) {
-  const isAi = recordSource.source === 'AI';
   const hasScore = match.home_score != null && match.away_score != null;
   const hasTeams = match.home_team_id != null && match.away_team_id != null;
 
@@ -28,22 +27,25 @@ export default function RatingsTab({
     <div className="space-y-4">
       <RecordSourceSwitch
         {...recordSource}
-        aiNote="평점은 운영자 직접 기록으로만 계산해 AI 기록에는 없습니다."
+        aiNote="평점(스탯·xT)도 이 AI 기록으로 계산한 값이며, 파워 랭킹·선수 평균 평점에는 넣지 않습니다."
       />
 
-      {!isAi && (
-        <GoalWrapper fallback={null}>
-          <MatchPlayerRatingsSection
-            matchId={match.match_id}
-            homeTeamId={match.home_team_id!}
-            awayTeamId={match.away_team_id!}
-            homeTeamName={match.home_team?.team_name || '홈팀'}
-            awayTeamName={match.away_team?.team_name || '원정팀'}
-            homeTeamLogo={match.home_team?.logo}
-            awayTeamLogo={match.away_team?.logo}
-          />
-        </GoalWrapper>
-      )}
+      {/* key로 출처마다 새로 그림 — 평점 종류 선택(스탯/xT) 상태가 다른 출처로 넘어가지 않게 */}
+      <GoalWrapper
+        fallback={null}
+        key={`ratings-${recordSource.source ?? 'default'}`}
+      >
+        <MatchPlayerRatingsSection
+          matchId={match.match_id}
+          homeTeamId={match.home_team_id!}
+          awayTeamId={match.away_team_id!}
+          homeTeamName={match.home_team?.team_name || '홈팀'}
+          awayTeamName={match.away_team?.team_name || '원정팀'}
+          homeTeamLogo={match.home_team?.logo}
+          awayTeamLogo={match.away_team?.logo}
+          source={recordSource.source}
+        />
+      </GoalWrapper>
 
       <GoalWrapper fallback={<MatchDetailedStatsSectionSkeleton />}>
         <MatchDetailedStatsSection

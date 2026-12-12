@@ -1,4 +1,7 @@
-import { getPrimaryActionSource } from '@/features/matches/server/action-source';
+import {
+  type ActionSourceValue,
+  getPrimaryActionSource,
+} from '@/features/matches/server/action-source';
 import { prisma } from '@/lib/prisma';
 
 import { getPositionText } from '../matchUtils';
@@ -56,7 +59,9 @@ const DEFAULT_WEIGHTS = { offensive: 0.5, defensive: 0.5 };
  * 5) 포지션별 Z-score 정규화 → 6.0~10.0
  */
 export async function calculateMatchXtRatings(
-  matchId: number
+  matchId: number,
+  /** 없으면 대표 기록(직접 기록 우선). AI면 AI 기록으로 계산(저장하지 않고 화면에서만 씀) */
+  source?: ActionSourceValue
 ): Promise<PlayerXtResult[]> {
   const xtGrid = await buildXtGrid();
 
@@ -90,7 +95,8 @@ export async function calculateMatchXtRatings(
     }
   }
 
-  const primarySource = (await getPrimaryActionSource(matchId)) ?? 'MANUAL';
+  const primarySource =
+    source ?? (await getPrimaryActionSource(matchId)) ?? 'MANUAL';
   const rawActions = await prisma.matchAction.findMany({
     where: { match_id: matchId, source: primarySource },
     orderBy: [{ period_id: 'asc' }, { action_index: 'asc' }],
