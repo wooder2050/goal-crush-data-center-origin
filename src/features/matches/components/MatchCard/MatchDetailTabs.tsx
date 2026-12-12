@@ -1,14 +1,19 @@
 'use client';
 
+import { useState } from 'react';
+
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useGoalQuery } from '@/hooks/useGoalQuery';
 import { useHashTab } from '@/hooks/useHashTab';
 import type { MatchWithTeams } from '@/lib/types';
 
 import {
+  type ActionSourceType,
+  getMatchActionSourcesPrisma,
   getMatchRatingsPrisma,
   getMatchXtRatingsPrisma,
 } from '../../api-prisma';
+import type { RecordSourceState } from './RecordSourceSwitch';
 import LineupsTab from './tabs/LineupsTab';
 import RatingsTab from './tabs/RatingsTab';
 import StatsTab from './tabs/StatsTab';
@@ -34,9 +39,28 @@ export default function MatchDetailTabs({ match }: MatchDetailTabsProps) {
     { enabled: hasScore && hasTeams }
   );
 
+  // 직접 기록/AI 기록 전환 — 통계·평점 탭이 같은 선택을 공유
+  const { data: sources } = useGoalQuery(
+    getMatchActionSourcesPrisma,
+    [match.match_id],
+    { enabled: hasScore && hasTeams }
+  );
+  const hasAi = (sources?.ai_count ?? 0) > 0;
+  const hasManual = (sources?.manual_count ?? 0) > 0;
+  const [pickedSource, setPickedSource] = useState<ActionSourceType | null>(
+    null
+  );
+  const recordSource: RecordSourceState = {
+    source: hasAi ? (pickedSource ?? (hasManual ? 'MANUAL' : 'AI')) : undefined,
+    sources,
+    onSourceChange: setPickedSource,
+  };
+
+  // AI 기록만 있는 경기도 평점 탭(선수별 상세 통계)을 보여 준다
   const hasRatings =
     (ratingsData?.ratings && ratingsData.ratings.length > 0) ||
-    (xtRatingsData?.ratings && xtRatingsData.ratings.length > 0);
+    (xtRatingsData?.ratings && xtRatingsData.ratings.length > 0) ||
+    hasAi;
 
   const completedTabs = [
     { value: 'summary', label: '요약' },
@@ -82,12 +106,12 @@ export default function MatchDetailTabs({ match }: MatchDetailTabsProps) {
       </TabsContent>
 
       <TabsContent value="stats" className="mt-4">
-        <StatsTab match={match} />
+        <StatsTab match={match} recordSource={recordSource} />
       </TabsContent>
 
       {hasScore && hasTeams && (
         <TabsContent value="ratings" className="mt-4">
-          <RatingsTab match={match} />
+          <RatingsTab match={match} recordSource={recordSource} />
         </TabsContent>
       )}
     </Tabs>

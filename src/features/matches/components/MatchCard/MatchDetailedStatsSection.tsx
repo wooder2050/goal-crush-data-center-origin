@@ -1278,7 +1278,9 @@ export default function MatchDetailedStatsSection({
 
   // 평점 Map 생성 (player_id -> rating) - ratingType에 따라 전환
   const playerRatings = new Map<number, number>();
-  if (ratingType === 'xt' && xtRatingsData?.ratings?.length) {
+  if (source === 'AI') {
+    // AI 기록 통계에는 평점(직접 기록 기준)을 섞지 않음
+  } else if (ratingType === 'xt' && xtRatingsData?.ratings?.length) {
     for (const r of xtRatingsData.ratings) {
       if (r.xt_rating > 0) {
         playerRatings.set(r.player_id, r.xt_rating);
@@ -1350,7 +1352,7 @@ export default function MatchDetailedStatsSection({
     ratingsData?.ratings && ratingsData.ratings.length > 0;
   const hasXtRatings =
     xtRatingsData?.ratings && xtRatingsData.ratings.length > 0;
-  const showRatingTabs = !!(hasStatsRatings && hasXtRatings);
+  const showRatingTabs = source !== 'AI' && !!(hasStatsRatings && hasXtRatings);
 
   // 선수별 통계만 표시 (양팀 나란히)
   if (variant === 'player-stats') {
