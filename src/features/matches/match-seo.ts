@@ -31,7 +31,8 @@ export function buildMatchSeo(m: MatchSeoInput) {
   const dotDate = iso ? formatKstDotDate(iso) : '';
   const longDate = iso ? formatKstLongDate(iso) : '';
   // 시즌명이 이미 '골 때리는 그녀들'로 시작하는 경우가 많아 중복되지 않게
-  const seasonLabel = m.seasonName.includes('골 때리는 그녀들')
+  // DB에는 '골때리는 그녀들'처럼 붙여 쓴 시즌명도 있다
+  const seasonLabel = /골\s*때리는\s*그녀들/.test(m.seasonName)
     ? m.seasonName
     : `골 때리는 그녀들 ${m.seasonName}`.trim();
   const home = shortTeam(m.homeTeamName);
