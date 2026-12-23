@@ -3,12 +3,13 @@ import type { Metadata } from 'next';
 import { FAQPageJsonLd } from '@/components/JsonLd';
 import { HomePageDashboard } from '@/features/home';
 import { buildGifaCupFaqAnswer } from '@/features/home/faq';
+import { getBroadcastNotice } from '@/features/home/next-broadcast';
 import { getHomePageData } from '@/features/home/server';
 import { withRetry } from '@/lib/retry';
 
 export const revalidate = 600;
 
-export const metadata: Metadata = {
+const baseMetadata: Metadata = {
   title: {
     absolute:
       '골 때리는 그녀들(골때녀) 경기 결과·방송 일정·순위 | 골때녀 데이터센터',
@@ -56,13 +57,35 @@ export const metadata: Metadata = {
   },
 };
 
+// 휴식기에는 검색 설명 맨 앞에 다음 방송일을 넣는다
+export function generateMetadata(): Metadata {
+  const notice = getBroadcastNotice();
+  if (!notice) return baseMetadata;
+  const description = `골 때리는 그녀들(골때녀) 다음 방송은 ${notice.when}입니다. 최신 경기 결과와 팀 순위, 선수별 골·도움 기록, 역대 시즌 기록을 확인하세요.`;
+  return {
+    ...baseMetadata,
+    description,
+    openGraph: { ...baseMetadata.openGraph, description },
+    twitter: { ...baseMetadata.twitter, description },
+  };
+}
+
 export default async function Page() {
   // 빌드 프리렌더 시 DB 순단 방어 — 페이지 레벨만 재시도 (API 라우트는 영향 없음)
   const initialData = await withRetry(() => getHomePageData());
+  const notice = getBroadcastNotice();
   return (
     <>
       <FAQPageJsonLd
         faqs={[
+          ...(notice
+            ? [
+                {
+                  question: '골때녀 오늘 방송하나요?',
+                  answer: `${notice.heading}. 다음 방송은 ${notice.when}입니다. ${notice.news}`,
+                },
+              ]
+            : []),
           {
             question: '골때녀 GIFA컵 일정은?',
             answer: buildGifaCupFaqAnswer(initialData),
@@ -92,7 +115,7 @@ export default async function Page() {
         득점·도움·평점 랭킹을 실시간으로 제공하는 팬 데이터 사이트입니다. 모든
         시즌의 경기 기록, 선수 프로필, 감독 정보, 상대 전적을 확인하세요.
       </p>
-      <HomePageDashboard initialData={initialData} />
+      <HomePageDashboard initialData={initialData} broadcastNotice={notice} />
     </>
   );
 }

@@ -7,6 +7,7 @@ import { useGoalQuery } from '@/hooks/useGoalQuery';
 import { CUP_CATEGORIES } from '@/lib/tournament';
 
 import { fetchHomePageData } from '../api-prisma';
+import type { BroadcastNotice } from '../next-broadcast';
 import type { HomePageData } from '../types';
 import CareerStatsWidget from './CareerStatsWidget';
 import CupTournamentWidget from './CupTournamentWidget';
@@ -14,6 +15,7 @@ import FreshnessStrip from './FreshnessStrip';
 import KnockoutBracketWidget from './KnockoutBracketWidget';
 import MatchdayModeCard from './MatchdayModeCard';
 import MatchesWidget from './MatchesWidget';
+import NextBroadcastNotice from './NextBroadcastNotice';
 import PlayerCompareBanner from './PlayerCompareBanner';
 import PlayerStatsWidget from './PlayerStatsWidget';
 import PowerRankingWidget from './PowerRankingWidget';
@@ -23,10 +25,13 @@ import StandingsWidget from './StandingsWidget';
 
 interface HomePageDashboardProps {
   initialData: HomePageData;
+  /** 서버에서 판정해 넘긴다(브라우저 시각과 어긋나지 않게) */
+  broadcastNotice?: BroadcastNotice | null;
 }
 
 export default function HomePageDashboard({
   initialData,
+  broadcastNotice,
 }: HomePageDashboardProps) {
   const { data } = useGoalQuery(fetchHomePageData, [], {
     initialData,
@@ -67,6 +72,8 @@ export default function HomePageDashboard({
 
   return (
     <Section padding="sm" className="min-h-screen bg-gray-50 py-6">
+      {broadcastNotice && <NextBroadcastNotice notice={broadcastNotice} />}
+
       {/* 신선도 스트립 (검색 첫 방문자용 갱신 신호) */}
       <FreshnessStrip
         recentMatches={pageData.recentMatches}
