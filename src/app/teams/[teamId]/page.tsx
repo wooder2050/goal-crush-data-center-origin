@@ -46,10 +46,11 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   const teamName = team.team_name;
   const coachName = team.team_coach_history[0]?.coach?.name;
-  const title = coachName ? `${teamName} - 감독 ${coachName}` : `${teamName}`;
-  const description = coachName
-    ? `골 때리는 그녀들 ${teamName} 선수 명단·경기 결과·팀 통계. ${coachName} 감독 체제 전력 분석.`
-    : `골 때리는 그녀들 ${teamName} 선수 명단·경기 결과·팀 통계. 시즌별 성적과 선수 기록을 확인하세요.`;
+  // 팀명으로 찾는 사람이 원하는 내용을 제목에 담는다(예: 탑걸 → 선수 명단·감독)
+  const title = `${teamName} 선수 명단·감독·경기 결과`;
+  const description = `골 때리는 그녀들(골때녀) ${teamName}의 현재 선수 명단${
+    coachName ? `과 ${coachName} 감독` : ''
+  }, 최근 경기 결과, 시즌별 성적과 선수 기록을 확인하세요.`;
 
   return {
     title,
