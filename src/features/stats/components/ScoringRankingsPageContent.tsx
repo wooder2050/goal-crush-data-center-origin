@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
+import { AdSlot } from '@/components/AdSlot';
 import {
   Button,
   Card,
@@ -23,6 +24,7 @@ import {
 import InfiniteSeasonSelect from '@/features/stats/components/InfiniteSeasonSelect';
 import type { ScoringRankingsResponse } from '@/features/stats/types';
 import { useGoalQuery } from '@/hooks/useGoalQuery';
+import { useLatch } from '@/hooks/useLatch';
 import { trackSelectContent } from '@/lib/analytics';
 import { apiUrl } from '@/lib/api-url';
 
@@ -209,6 +211,8 @@ function ScoringRankingsPageContentInner() {
     },
     [latestSeasonId]
   );
+
+  const adReady = useLatch((data?.rankings?.length ?? 0) >= 10);
 
   if (error) {
     return (
@@ -678,6 +682,9 @@ function ScoringRankingsPageContentInner() {
             />
           </div>
         )}
+
+        {/* 광고 — 순위표가 10명 이상일 때만. 페이지 번호 버튼과 떨어뜨린다 */}
+        {adReady && <AdSlot placement="scoring" className="mt-10" />}
       </Section>
     </div>
   );

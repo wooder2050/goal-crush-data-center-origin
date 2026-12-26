@@ -2,10 +2,14 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
 
+import { AdSlot } from '@/components/AdSlot';
 import type { TeamWithExtras } from '@/features/teams/types';
 import { inferLeague, isLightColor, shortenSeasonName } from '@/lib/utils';
+
+/** 광고 앞에 놓는 팀 카드 수 — 1·2·3열 모두 줄이 꽉 차는 수 */
+const AD_AFTER_CARDS = 6;
 
 interface TeamGridProps {
   teams: TeamWithExtras[];
@@ -46,8 +50,13 @@ export default function TeamGrid({ teams }: TeamGridProps) {
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      {orderedTeams.map((team) => (
-        <TeamCard key={team.team_id} team={team} />
+      {orderedTeams.map((team, i) => (
+        <Fragment key={team.team_id}>
+          <TeamCard team={team} />
+          {i === AD_AFTER_CARDS - 1 && (
+            <AdSlot placement="teamList" className="col-span-full" />
+          )}
+        </Fragment>
       ))}
     </div>
   );

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 
+import { AdSlot } from '@/components/AdSlot';
 import { ShareButtons } from '@/components/ShareButtons';
 import {
   Select,
@@ -15,6 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui';
 import { useGoalQuery } from '@/hooks/useGoalQuery';
+import { useLatch } from '@/hooks/useLatch';
 import { apiUrl } from '@/lib/api-url';
 import { shortenSeasonName } from '@/lib/utils';
 
@@ -331,6 +333,7 @@ function HeadToHeadPageContentInner({
       staleTime: 5 * 60 * 1000,
     }
   );
+  const adReady = useLatch(!!data && data.total_matches > 0);
 
   const teams = teamsData ?? [];
   const availableTeams1 = teams.filter((t) => t.team_id !== team2Id);
@@ -759,6 +762,9 @@ function HeadToHeadPageContentInner({
             </div>
           );
         })()}
+
+      {/* 광고 — 전적 결과를 한 번 본 뒤에만. 팀을 바꿔도 다시 요청하지 않는다 */}
+      {adReady && <AdSlot placement="headToHead" className="mt-4" />}
     </div>
   );
 }
