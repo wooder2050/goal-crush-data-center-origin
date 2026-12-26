@@ -11,6 +11,7 @@ import {
 import PlayersListBody from '@/features/players/components/PlayersListBody';
 import SkeletonCard from '@/features/players/components/SkeletonCard';
 import { useGoalInfiniteQuery } from '@/hooks/useGoalQuery';
+import { useLatch } from '@/hooks/useLatch';
 
 export default function PlayerInfiniteList({
   teamId,
@@ -39,6 +40,8 @@ export default function PlayerInfiniteList({
     !debouncedKeyword &&
     (!order || order === 'apps') &&
     !position;
+  // 필터를 한 번이라도 쓰면 목록이 다시 그려지므로, 그 뒤로는 광고를 다시 넣지 않는다
+  const filterUsed = useLatch(!isDefaultFilter);
 
   const {
     data: infiniteData,
@@ -118,6 +121,7 @@ export default function PlayerInfiniteList({
       <PlayersListBody
         items={allItems.length > 0 ? allItems : prevItems}
         showFillers={showFillers}
+        showAd={!filterUsed}
       />
       {allItems.length > 0 && hasNextPage && (
         <ScrollTrigger updateOptions={handleFetchNext} />

@@ -6,6 +6,7 @@ import Link from 'next/link';
 import React, { useEffect, useMemo, useState } from 'react';
 
 import { GoalWrapper } from '@/common/GoalWrapper';
+import { AdSlot } from '@/components/AdSlot';
 import { Section } from '@/components/ui';
 import { useGoalSuspenseQuery } from '@/hooks/useGoalQuery';
 import { trackSelectContent } from '@/lib/analytics';
@@ -558,6 +559,9 @@ function CoachDetailPageInner({ coachId }: CoachDetailPageProps) {
           </div>
         </div>
       </div>
+
+      {/* 광고 — 경기 기록이 충분한 감독만 */}
+      {totalMatches >= 5 && <AdSlot placement="coachDetail" className="mt-6" />}
     </Section>
   );
 }
