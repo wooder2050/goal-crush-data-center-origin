@@ -1,5 +1,3 @@
-import { unstable_cache } from 'next/cache';
-
 import { calculateMatchXtRatings } from '@/features/matches/lib/xT/calculateXtRating';
 import { buildDetailedStatsFromActions } from '@/features/matches/server/action-detailed-stats';
 import { rateDetailedStats } from '@/features/matches/server/stat-ratings';
@@ -11,19 +9,13 @@ import { prisma } from '@/lib/prisma';
  * 경기 상세의 AI 탭과 같은 함수로 계산하고 DB에는 저장하지 않는다 — 직접 기록 통계·평점과 섞이지 않게.
  */
 
-const CACHE_SECONDS = 10 * 60;
-
-type AiMatchRef = { match_id: number; version: string };
-
-/** AI 기록이 있는 경기와 캐시 판별값(기록을 다시 넣으면 run_id가 바뀐다) */
-async function findAiMatches(where: {
+/** 조건에 맞는 AI 기록 경기 번호 */
+async function findAiMatchIds(where: {
   player_id?: number;
   season_id?: number;
-  match_ids?: number[];
-}): Promise<AiMatchRef[]> {
+}): Promise<number[]> {
   const runs = await prisma.actionRecordingRun.findMany({
     where: {
-      ...(where.match_ids ? { match_id: { in: where.match_ids } } : {}),
       ...(where.season_id != null
         ? { match: { season_id: where.season_id } }
         : {}),
@@ -34,49 +26,9 @@ async function findAiMatches(where: {
         },
       },
     },
-    select: { run_id: true, match_id: true },
-    orderBy: { run_id: 'asc' },
+    select: { match_id: true },
   });
-  const byMatch = new Map<number, number[]>();
-  for (const r of runs) {
-    byMatch.set(r.match_id, [...(byMatch.get(r.match_id) ?? []), r.run_id]);
-  }
-  return Array.from(byMatch, ([match_id, ids]) => ({
-    match_id,
-    version: ids.join('-'),
-  }));
-}
-
-function getAiMatchStats({ match_id, version }: AiMatchRef) {
-  return unstable_cache(
-    () => buildDetailedStatsFromActions(match_id, 'AI'),
-    ['ai-match-stats', String(match_id), version],
-    { revalidate: CACHE_SECONDS }
-  )();
-}
-
-function getAiMatchRatings(ref: AiMatchRef) {
-  return unstable_cache(
-    async () => {
-      const stats = await getAiMatchStats(ref);
-      const [rated, xt] = await Promise.all([
-        rateDetailedStats(ref.match_id, stats),
-        calculateMatchXtRatings(ref.match_id, 'AI'),
-      ]);
-      const pick = (r: { player_id: number; team_id: number }) => ({
-        match_id: ref.match_id,
-        player_id: r.player_id,
-        team_id: r.team_id,
-      });
-      return {
-        stats,
-        ratings: rated.map((r) => ({ ...pick(r), rating: r.rating })),
-        xtRatings: xt.map((r) => ({ ...pick(r), xt_rating: r.xt_rating })),
-      };
-    },
-    ['ai-match-ratings', String(ref.match_id), ref.version],
-    { revalidate: CACHE_SECONDS }
-  )();
+  return Array.from(new Set(runs.map((r) => r.match_id)));
 }
 
 /** 선수 상세 카드들이 AI 탭을 보일지 정하는 데 쓰는 요약 */
@@ -114,14 +66,34 @@ export async function getPlayerAiSummary(playerId: number) {
 
 /** 이 선수의 AI 기록이 있는 경기 번호 */
 export async function getPlayerAiMatchIds(playerId: number) {
-  return (await findAiMatches({ player_id: playerId })).map((m) => m.match_id);
+  return findAiMatchIds({ player_id: playerId });
 }
 
 /** 경기들의 AI 상세 통계와 평점(팀 내 순위를 낼 수 있게 경기의 모든 선수) */
 export async function loadAiMatchLog(matchIds: number[]) {
-  if (matchIds.length === 0) return { stats: [], ratings: [], xtRatings: [] };
-  const refs = await findAiMatches({ match_ids: matchIds });
-  const rated = await Promise.all(refs.map(getAiMatchRatings));
+  const rated = await Promise.all(
+    matchIds.map(async (matchId) => {
+      const [stats, xt] = await Promise.all([
+        buildDetailedStatsFromActions(matchId, 'AI'),
+        calculateMatchXtRatings(matchId, 'AI'),
+      ]);
+      return {
+        stats,
+        ratings: (await rateDetailedStats(matchId, stats)).map((r) => ({
+          match_id: matchId,
+          player_id: r.player_id,
+          team_id: r.team_id,
+          rating: r.rating,
+        })),
+        xtRatings: xt.map((r) => ({
+          match_id: matchId,
+          player_id: r.player_id,
+          team_id: r.team_id,
+          xt_rating: r.xt_rating,
+        })),
+      };
+    })
+  );
   return {
     stats: rated.flatMap((r) => r.stats),
     ratings: rated.flatMap((r) => r.ratings),
@@ -184,11 +156,11 @@ const percent = (part: number, whole: number) =>
 
 /** 한 시즌의 AI 기록 경기만 선수별로 합산. 비교 대상도 AI 기록이 있는 선수뿐이다. */
 export async function loadAiSeasonStats(playerId: number, seasonId: number) {
-  const refs = await findAiMatches({ season_id: seasonId });
+  const matchIds = await findAiMatchIds({ season_id: seasonId });
   const [statsByMatch, lineups] = await Promise.all([
-    Promise.all(refs.map(getAiMatchStats)),
+    Promise.all(matchIds.map((id) => buildDetailedStatsFromActions(id, 'AI'))),
     prisma.playerMatchStats.findMany({
-      where: { match_id: { in: refs.map((r) => r.match_id) } },
+      where: { match_id: { in: matchIds } },
       select: { match_id: true, player_id: true, position: true },
     }),
   ]);

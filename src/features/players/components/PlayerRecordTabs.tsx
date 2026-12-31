@@ -96,7 +96,7 @@ export function RecordTabMessage({ isLoading }: { isLoading: boolean }) {
       role="status"
       className="flex min-h-[200px] items-center justify-center px-6 text-center text-[14px] text-gray-500"
     >
-      {isLoading ? '기록을 불러오는 중입니다.' : '기록을 불러오지 못했습니다.'}
+      {isLoading ? '기록을 불러오는 중입니다.' : '기록이 없거나 불러오지 못했습니다.'}
     </p>
   );
 }
