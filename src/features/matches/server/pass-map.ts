@@ -1,9 +1,6 @@
 import { prisma } from '@/lib/prisma';
 
-import {
-  type ActionSourceValue,
-  getPrimaryActionSource,
-} from './action-source';
+import { type ActionSourceValue, DEFAULT_ACTION_SOURCE } from './action-source';
 
 // 피치 크기 (골때녀 풋살 규격)
 const PITCH_WIDTH = 40;
@@ -67,9 +64,8 @@ export async function buildMatchPassMap(
   matchId: number,
   source?: ActionSourceValue | null
 ): Promise<TeamPassNetworkData[]> {
-  // 출처를 안 주면 대표 기록(직접 기록 우선) — 두 기록을 합치면 패스 수가 두 배가 됨
-  const actionSource =
-    source ?? (await getPrimaryActionSource(matchId)) ?? 'MANUAL';
+  // 출처를 안 주면 직접 기록만 — AI 기록은 source=AI로 요청할 때만
+  const actionSource = source ?? DEFAULT_ACTION_SOURCE;
 
   // 경기 정보 가져오기 (is_sides_swapped 확인)
   const match = await prisma.match.findUnique({

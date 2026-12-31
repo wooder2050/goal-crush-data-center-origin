@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { invalidateXtGridCache } from '@/features/matches/lib/xT/xtGrid';
 import {
-  getPrimaryActionSource,
+  DEFAULT_ACTION_SOURCE,
   parseActionSource,
 } from '@/features/matches/server/action-source';
 import { adminAuthErrorResponse, requireAdminAuth } from '@/lib/auth';
@@ -22,11 +22,10 @@ export async function GET(
       return NextResponse.json({ error: 'Invalid match ID' }, { status: 400 });
     }
 
-    // 직접 기록과 AI 기록이 함께 있으면 섞지 않음: ?source=AI|MANUAL, 없으면 대표 기록(직접 기록 우선)
+    // 직접 기록과 AI 기록이 함께 있으면 섞지 않음: ?source=AI|MANUAL, 없으면 직접 기록만
     const source =
       parseActionSource(new URL(request.url).searchParams.get('source')) ??
-      (await getPrimaryActionSource(matchId)) ??
-      'MANUAL';
+      DEFAULT_ACTION_SOURCE;
     const actions = await prisma.matchAction.findMany({
       where: { match_id: matchId, source },
       include: {
@@ -203,11 +202,9 @@ export async function DELETE(
     const { searchParams } = new URL(request.url);
     const periodId = searchParams.get('period_id');
 
-    // 마지막 액션 찾기 — 화면에 보이는 기록(대표 기록)의 마지막
+    // 마지막 액션 찾기 — 직접 기록의 마지막(AI 기록은 source=AI일 때만)
     const source =
-      parseActionSource(searchParams.get('source')) ??
-      (await getPrimaryActionSource(matchId)) ??
-      'MANUAL';
+      parseActionSource(searchParams.get('source')) ?? DEFAULT_ACTION_SOURCE;
     const lastAction = await prisma.matchAction.findFirst({
       where: {
         match_id: matchId,

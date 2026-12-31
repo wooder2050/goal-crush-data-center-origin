@@ -24,16 +24,16 @@ export async function POST(
       return NextResponse.json({ error: 'Invalid match ID' }, { status: 400 });
     }
 
-    // 이벤트 액션 데이터 확인
+    // 저장하는 평점은 직접 기록으로만 계산 — AI 기준 평점은 화면을 열 때 따로 계산
     const actionCount = await prisma.matchAction.count({
-      where: { match_id: matchId },
+      where: { match_id: matchId, source: 'MANUAL' },
     });
 
     if (actionCount === 0) {
       return NextResponse.json({
         match_id: matchId,
         ratings: [],
-        message: '이벤트 액션 데이터가 없습니다.',
+        message: '직접 기록한 이벤트 액션 데이터가 없습니다.',
       });
     }
 

@@ -20,7 +20,7 @@ export async function GET(
       );
     }
 
-    // ?source=MANUAL|AI — 없으면 대표 기록(직접 기록 우선)
+    // ?source=MANUAL|AI — 없으면 직접 기록만
     const source = parseActionSource(
       new URL(request.url).searchParams.get('source')
     );
