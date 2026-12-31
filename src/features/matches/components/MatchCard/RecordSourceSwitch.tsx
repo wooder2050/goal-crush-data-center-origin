@@ -22,7 +22,11 @@ export default function RecordSourceSwitch({
   onSourceChange,
   aiNote,
   manualNote = '운영자가 방송 화면을 보고 직접 기록한 값입니다.',
-}: RecordSourceState & {
+}: Omit<RecordSourceState, 'sources'> & {
+  sources?: {
+    manual_count: number;
+    ai_runs: { model: string; is_reviewed: boolean }[];
+  };
   /** AI 기록을 골랐을 때 안내 뒤에 덧붙일 문장 */
   aiNote?: string;
   manualNote?: string;

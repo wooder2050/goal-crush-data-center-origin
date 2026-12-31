@@ -4,16 +4,23 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Image from 'next/image';
 import { useCallback, useMemo, useState } from 'react';
 
+import type { ActionSourceType } from '@/features/matches/api-prisma';
 import { useGoalQuery } from '@/hooks/useGoalQuery';
 import { isLightColor } from '@/lib/utils';
+
+import PlayerRecordTabs, {
+  RecordTabMessage,
+  usePlayerRecordSource,
+} from './PlayerRecordTabs';
 
 interface PassData {
   action_id: number;
   period_id: number | null;
   start_x: number;
   start_y: number;
-  end_x: number;
-  end_y: number;
+  /** AI 기록은 끝 위치를 못 본 패스가 드물게 있다 */
+  end_x: number | null;
+  end_y: number | null;
   result: string;
   time_seconds: number;
 }
@@ -42,15 +49,20 @@ interface PassMapResponse {
 
 async function fetchPassMap(
   playerId: number,
-  matchId?: number
+  matchId: number | undefined,
+  source: ActionSourceType
 ): Promise<PassMapResponse> {
-  const qs = matchId ? `&match_id=${matchId}` : '';
+  const qs =
+    (matchId ? `&match_id=${matchId}` : '') +
+    (source === 'AI' ? '&source=AI' : '');
   const res = await fetch(
     `/api/stats/player-pass-map?player_id=${playerId}${qs}`
   );
   if (!res.ok) throw new Error('Failed to fetch pass map');
   return res.json();
 }
+
+fetchPassMap.queryKey = 'player-pass-map';
 
 // 풋살 피치: 40m x 20m
 const PITCH_W = 400;
@@ -110,16 +122,22 @@ function normalizePasses(
         ...p,
         start_x: FIELD_W - p.start_x,
         start_y: FIELD_H - p.start_y,
-        end_x: FIELD_W - p.end_x,
-        end_y: FIELD_H - p.end_y,
+        end_x: p.end_x == null ? null : FIELD_W - p.end_x,
+        end_y: p.end_y == null ? null : FIELD_H - p.end_y,
       };
     }
     return p;
   });
 }
 
+type DrawablePass = PassData & { end_x: number; end_y: number };
+
+function hasEnd(p: PassData): p is DrawablePass {
+  return p.end_x != null && p.end_y != null;
+}
+
 // ── 피치 SVG ──
-function FutsalPitch({ passes }: { passes: PassData[] }) {
+function FutsalPitch({ passes }: { passes: DrawablePass[] }) {
   const successPasses = passes.filter((p) => p.result === 'SUCCESS');
   const failPasses = passes.filter((p) => p.result !== 'SUCCESS');
 
@@ -333,9 +351,18 @@ export default function PassMapCard({
   );
   const [filter, setFilter] = useState<PassFilter>('all');
 
+  const record = usePlayerRecordSource(playerId, (s) => ({
+    ai: s.ai_pass_count > 0,
+    manual: s.manual_pass_count > 0,
+  }));
+  const resetView = useCallback(() => {
+    setSelectedMatchId(undefined);
+    setFilter('all');
+  }, []);
+
   const { data, isLoading, isFetching } = useGoalQuery(
     fetchPassMap,
-    [playerId, selectedMatchId],
+    [playerId, selectedMatchId, record.source],
     {
       staleTime: 5 * 60 * 1000,
       placeholderData: (prev: PassMapResponse | undefined) => prev,
@@ -371,24 +398,31 @@ export default function PassMapCard({
   }, [currentIndex, matches]);
 
   // 단일 루프로 통계 합산 (js-combine-iterations)
-  const { successCount, forwardCount, totalDist } = useMemo(() => {
+  const { successCount, forwardCount, totalDist, distCount } = useMemo(() => {
     let success = 0;
     let forward = 0;
     let dist = 0;
+    let distN = 0;
     for (const p of passes) {
       if (p.result === 'SUCCESS') success++;
+      if (!hasEnd(p)) continue;
       if (p.end_x > p.start_x) forward++;
+      distN++;
       dist += Math.sqrt(
         (p.end_x - p.start_x) ** 2 + (p.end_y - p.start_y) ** 2
       );
     }
-    return { successCount: success, forwardCount: forward, totalDist: dist };
+    return {
+      successCount: success,
+      forwardCount: forward,
+      totalDist: dist,
+      distCount: distN,
+    };
   }, [passes]);
   const failCount = passes.length - successCount;
   const accuracy =
     passes.length > 0 ? Math.round((successCount / passes.length) * 100) : 0;
-  const avgDistance =
-    passes.length > 0 ? (totalDist / passes.length).toFixed(1) : '0';
+  const avgDistance = distCount > 0 ? (totalDist / distCount).toFixed(1) : '0';
 
   const filteredPasses = useMemo(() => {
     switch (filter) {
@@ -397,7 +431,7 @@ export default function PassMapCard({
       case 'fail':
         return passes.filter((p) => p.result !== 'SUCCESS');
       case 'forward':
-        return passes.filter((p) => p.end_x > p.start_x);
+        return passes.filter((p) => hasEnd(p) && p.end_x > p.start_x);
       default:
         return passes;
     }
@@ -410,7 +444,8 @@ export default function PassMapCard({
   // 첫 로딩 중 스켈레톤
   if (isLoading && !data) return <PassMapSkeleton />;
 
-  if (!data || matches.length === 0 || passes.length === 0) return null;
+  const isEmpty = !data || matches.length === 0 || passes.length === 0;
+  if (isEmpty && !record.summary) return null;
 
   return (
     <div className="overflow-hidden rounded-2xl border border-[#F0F0F0] bg-white">
@@ -418,14 +453,21 @@ export default function PassMapCard({
       <div className="border-b border-gray-100 px-6 py-4">
         <p className="text-[18px] font-medium text-gray-900">패스맵</p>
       </div>
+      <PlayerRecordTabs
+        record={record}
+        onChange={resetView}
+        manualNote="운영자가 방송 화면을 보고 직접 기록한 패스입니다."
+        aiNote="위치는 화면을 보고 어림한 값입니다."
+      />
+      {isEmpty && <RecordTabMessage isLoading={isFetching} />}
 
       {/* 반반 레이아웃: 피치 + 통계 */}
       <div
-        className={`flex flex-col sm:flex-row transition-opacity ${isFetching ? 'opacity-50' : 'opacity-100'}`}
+        className={`${isEmpty ? 'hidden' : 'flex'} flex-col sm:flex-row transition-opacity ${isFetching ? 'opacity-50' : 'opacity-100'}`}
       >
         {/* 좌: 피치 */}
         <div className="flex-1 p-4">
-          <FutsalPitch passes={filteredPasses} />
+          <FutsalPitch passes={filteredPasses.filter(hasEnd)} />
           {/* 범례 */}
           <div className="mt-2 flex justify-center gap-5">
             <div className="flex items-center gap-1.5 text-[12px]">

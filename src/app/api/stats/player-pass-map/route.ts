@@ -1,9 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import {
+  DEFAULT_ACTION_SOURCE,
+  parseActionSource,
+} from '@/features/matches/server/action-source';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
 
+// GET /api/stats/player-pass-map?player_id=&match_id=&source=AI
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -22,7 +27,9 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid player_id' }, { status: 400 });
     }
 
-    // 직접 기록한 액션 데이터가 있는 경기 목록 (최신순) — AI 기록은 섞지 않음
+    // 고른 출처의 액션 데이터가 있는 경기 목록 (최신순) — 기본은 직접 기록, 둘은 섞지 않음
+    const source =
+      parseActionSource(searchParams.get('source')) ?? DEFAULT_ACTION_SOURCE;
     const matchList = await prisma.$queryRaw<
       Array<{
         match_id: number;
@@ -35,6 +42,7 @@ export async function GET(request: NextRequest) {
         home_score: number | null;
         away_score: number | null;
         is_home: boolean;
+        is_sides_swapped: boolean;
         total_passes: number;
         successful_passes: number;
       }>
@@ -50,6 +58,7 @@ export async function GET(request: NextRequest) {
         m.home_score,
         m.away_score,
         (pms.team_id = m.home_team_id) as is_home,
+        COALESCE(m.is_sides_swapped, false) as is_sides_swapped,
         COUNT(*) FILTER (WHERE a.action_type = 'PASS')::int as total_passes,
         COUNT(*) FILTER (WHERE a.action_type = 'PASS' AND a.result = 'SUCCESS')::int as successful_passes
       FROM match_actions a
@@ -59,9 +68,9 @@ export async function GET(request: NextRequest) {
       JOIN teams at ON m.away_team_id = at.team_id
       JOIN player_match_stats pms ON pms.match_id = m.match_id AND pms.player_id = ${playerId}
       WHERE a.player_id = ${playerId}
-        AND a.source = 'MANUAL'
+        AND a.source = ${source}::"ActionSource"
       GROUP BY m.match_id, m.match_date, s.season_name,
-               pms.team_id, m.home_team_id,
+               pms.team_id, m.home_team_id, m.is_sides_swapped,
                ht.team_name, at.team_name, ht.logo, at.logo,
                m.home_score, m.away_score
       HAVING COUNT(*) FILTER (WHERE a.action_type = 'PASS') > 0
@@ -87,8 +96,8 @@ export async function GET(request: NextRequest) {
         period_id: number | null;
         start_x: number;
         start_y: number;
-        end_x: number;
-        end_y: number;
+        end_x: number | null;
+        end_y: number | null;
         result: string;
         time_seconds: number;
       }>
@@ -102,7 +111,7 @@ export async function GET(request: NextRequest) {
       WHERE pa.player_id = ${playerId}
         AND pa.match_id = ${targetMatchId}
         AND pa.action_type = 'PASS'
-        AND pa.source = 'MANUAL'
+        AND pa.source = ${source}::"ActionSource"
       ORDER BY time_seconds
     `;
 
@@ -115,7 +124,12 @@ export async function GET(request: NextRequest) {
         : 0;
     // 전반에 왼쪽(x < 20)에서 주로 플레이 → 왼쪽이 자기진영, 뒤집기 불필요
     // 전반에 오른쪽(x >= 20)에서 주로 플레이 → 전반을 뒤집어야 함
-    const flipFirstHalf = avgFirstHalfX >= 20;
+    // AI 기록은 전반에 홈팀이 오른쪽으로 공격하는 좌표(is_sides_swapped면 반대)라 추정하지 않고 정한다
+    const target = matchList.find((m) => m.match_id === targetMatchId);
+    const flipFirstHalf =
+      source === 'AI' && target
+        ? target.is_home === target.is_sides_swapped
+        : avgFirstHalfX >= 20;
 
     return NextResponse.json({
       matches: matchList,

@@ -1,11 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { parseActionSource } from '@/features/matches/server/action-source';
+import {
+  getPlayerAiMatchIds,
+  loadAiMatchLog,
+} from '@/features/players/ai-records-server';
 import { determineMatchResult } from '@/lib/player-stats-utils';
 import { prisma } from '@/lib/prisma';
 import { rankWithinGroup, type TeamRank } from '@/lib/team-rank';
 
 export const dynamic = 'force-dynamic';
 
+// GET /api/stats/player-match-log?player_id=&cursor=&source=AI
+// source=AI: AI 기록이 있는 경기만, 기록·평점도 AI 플레이로 계산(저장 안 함)
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -24,6 +31,11 @@ export async function GET(request: NextRequest) {
     if (isNaN(playerId)) {
       return NextResponse.json({ error: 'Invalid player_id' }, { status: 400 });
     }
+
+    const isAi = parseActionSource(searchParams.get('source')) === 'AI';
+    const aiWhere = isAi
+      ? { match_id: { in: await getPlayerAiMatchIds(playerId) } }
+      : null;
 
     const parsedLimit = limitParam ? parseInt(limitParam, 10) : NaN;
     const limit = isNaN(parsedLimit)
@@ -57,13 +69,17 @@ export async function GET(request: NextRequest) {
     const baseWhere = {
       player_id: playerId,
       minutes_played: { gt: 0 },
-      ...cursorWhere,
+      AND: [cursorWhere, aiWhere ?? {}],
     };
 
     // 총 경기 수 + 경기 로그를 병렬 조회
     const [totalCount, matchStats] = await Promise.all([
       prisma.playerMatchStats.count({
-        where: { player_id: playerId, minutes_played: { gt: 0 } },
+        where: {
+          player_id: playerId,
+          minutes_played: { gt: 0 },
+          ...aiWhere,
+        },
       }),
       prisma.playerMatchStats.findMany({
         where: baseWhere,
@@ -107,26 +123,29 @@ export async function GET(request: NextRequest) {
       .map((m) => m.match_id)
       .filter((id): id is number => id != null);
     // 팀 내 순위 계산을 위해 해당 경기들의 전체 평점을 한 번에 조회
-    const [ratings, xtRatings] = await Promise.all([
-      prisma.playerMatchRating.findMany({
-        where: { match_id: { in: matchIds } },
-        select: {
-          match_id: true,
-          team_id: true,
-          player_id: true,
-          rating: true,
-        },
-      }),
-      prisma.playerMatchXtRating.findMany({
-        where: { match_id: { in: matchIds } },
-        select: {
-          match_id: true,
-          team_id: true,
-          player_id: true,
-          xt_rating: true,
-        },
-      }),
-    ]);
+    const ai = isAi ? await loadAiMatchLog(matchIds) : null;
+    const [ratings, xtRatings] = ai
+      ? [ai.ratings, ai.xtRatings]
+      : await Promise.all([
+          prisma.playerMatchRating.findMany({
+            where: { match_id: { in: matchIds } },
+            select: {
+              match_id: true,
+              team_id: true,
+              player_id: true,
+              rating: true,
+            },
+          }),
+          prisma.playerMatchXtRating.findMany({
+            where: { match_id: { in: matchIds } },
+            select: {
+              match_id: true,
+              team_id: true,
+              player_id: true,
+              xt_rating: true,
+            },
+          }),
+        ]);
 
     // 이 선수의 경기별 평점과 팀 내 순위
     const buildRankMap = (
@@ -157,8 +176,16 @@ export async function GET(request: NextRequest) {
       xtRatings.map((r) => ({ ...r, value: r.xt_rating }))
     );
 
+    const aiStatsMap = new Map(
+      ai?.stats
+        .filter((s) => s.player_id === playerId)
+        .map((s) => [s.match_id, s])
+    );
+
     const items = pageItems.map((ms) => {
       const m = ms.match!;
+      const aiStats =
+        ms.match_id != null ? aiStatsMap.get(ms.match_id) : undefined;
       const isHome = ms.team_id === m.home_team_id;
       const opponent = isHome ? m.away_team : m.home_team;
 
@@ -181,10 +208,18 @@ export async function GET(request: NextRequest) {
         away_score: m.away_score,
         penalty_home_score: m.penalty_home_score,
         penalty_away_score: m.penalty_away_score,
-        goals: ms.goals ?? 0,
-        assists: ms.assists ?? 0,
-        yellow_card: ms.card_type === 'yellow' ? 1 : 0,
-        red_card: ms.card_type === 'red' ? 1 : 0,
+        goals: (ai ? aiStats?.goals : ms.goals) ?? 0,
+        assists: (ai ? aiStats?.assists : ms.assists) ?? 0,
+        yellow_card: ai
+          ? (aiStats?.yellow_cards ?? 0)
+          : ms.card_type === 'yellow'
+            ? 1
+            : 0,
+        red_card: ai
+          ? (aiStats?.red_cards ?? 0)
+          : ms.card_type === 'red'
+            ? 1
+            : 0,
         rating:
           ms.match_id != null
             ? (ratingMap.get(ms.match_id)?.value ?? null)
