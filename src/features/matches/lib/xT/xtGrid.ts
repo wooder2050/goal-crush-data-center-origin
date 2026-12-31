@@ -98,7 +98,20 @@ async function computeXtGrid(): Promise<XtGrid> {
   // 기준표는 직접 기록으로만 만든다 — AI 기록은 섞지 않음
   const allActions = await prisma.matchAction.findMany({
     where: { source: 'MANUAL' },
-    include: {
+    select: {
+      action_id: true,
+      match_id: true,
+      period_id: true,
+      action_index: true,
+      time_seconds: true,
+      player_id: true,
+      team_id: true,
+      action_type: true,
+      result: true,
+      start_x: true,
+      start_y: true,
+      end_x: true,
+      end_y: true,
       match: { select: { is_sides_swapped: true, home_team_id: true } },
     },
     orderBy: [
