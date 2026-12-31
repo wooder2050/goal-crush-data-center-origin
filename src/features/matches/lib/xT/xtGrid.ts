@@ -39,15 +39,21 @@ export function coordToZone(x: number, y: number): ZoneCoord {
   return { col, row };
 }
 
-/** 좌표 정규화: 공격 방향이 항상 x=40 쪽이 되도록 */
+/**
+ * 좌표 정규화: 그 팀의 공격 방향이 항상 x=40 쪽이 되도록.
+ * 원본은 두 팀이 같은 피치를 쓰는 절대 좌표로, 전반에 홈팀이 x=40 쪽으로 공격한다
+ * (is_sides_swapped면 반대). 원정팀은 늘 홈팀과 반대 방향이다.
+ */
 export function normalizeCoordinates(
   x: number,
   y: number,
   periodId: number,
-  isSidesSwapped: boolean = false
+  isSidesSwapped: boolean,
+  isHomeTeam: boolean
 ): { x: number; y: number } {
   const isSecondHalf = periodId === 2 || periodId === 4;
-  const shouldInvert = isSidesSwapped ? !isSecondHalf : isSecondHalf;
+  const homeAttacksRight = isSecondHalf === isSidesSwapped;
+  const shouldInvert = homeAttacksRight !== isHomeTeam;
   if (shouldInvert) {
     return { x: PITCH_WIDTH - x, y: PITCH_HEIGHT - y };
   }
@@ -73,7 +79,7 @@ export async function buildXtGrid(): Promise<XtGrid> {
   const allActions = await prisma.matchAction.findMany({
     where: { source: 'MANUAL' },
     include: {
-      match: { select: { is_sides_swapped: true } },
+      match: { select: { is_sides_swapped: true, home_team_id: true } },
     },
     orderBy: [
       { match_id: 'asc' },
@@ -84,11 +90,13 @@ export async function buildXtGrid(): Promise<XtGrid> {
 
   // 좌표 정규화
   const normalized: NormalizedAction[] = allActions.map((a) => {
+    const isHomeTeam = a.team_id === a.match.home_team_id;
     const startNorm = normalizeCoordinates(
       a.start_x,
       a.start_y,
       a.period_id,
-      a.match?.is_sides_swapped ?? false
+      a.match.is_sides_swapped ?? false,
+      isHomeTeam
     );
     const endNorm =
       a.end_x != null && a.end_y != null
@@ -96,7 +104,8 @@ export async function buildXtGrid(): Promise<XtGrid> {
             a.end_x,
             a.end_y,
             a.period_id,
-            a.match?.is_sides_swapped ?? false
+            a.match.is_sides_swapped ?? false,
+            isHomeTeam
           )
         : null;
     return {

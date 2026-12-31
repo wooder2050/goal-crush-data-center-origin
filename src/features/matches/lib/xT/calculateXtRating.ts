@@ -104,15 +104,23 @@ export async function calculateMatchXtRatings(
 
   // 좌표 정규화
   const actions = rawActions.map((a) => {
+    const isHomeTeam = a.team_id === match.home_team_id;
     const startNorm = normalizeCoordinates(
       a.start_x,
       a.start_y,
       a.period_id,
-      isSidesSwapped
+      isSidesSwapped,
+      isHomeTeam
     );
     const endNorm =
       a.end_x != null && a.end_y != null
-        ? normalizeCoordinates(a.end_x, a.end_y, a.period_id, isSidesSwapped)
+        ? normalizeCoordinates(
+            a.end_x,
+            a.end_y,
+            a.period_id,
+            isSidesSwapped,
+            isHomeTeam
+          )
         : null;
     return {
       action_id: a.action_id,

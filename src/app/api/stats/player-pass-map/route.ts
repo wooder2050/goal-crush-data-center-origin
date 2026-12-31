@@ -115,21 +115,12 @@ export async function GET(request: NextRequest) {
       ORDER BY time_seconds
     `;
 
-    // 전반 자기진영 방향 판단: 전반 평균 x가 피치 절반 미만이면 왼쪽이 자기진영
-    const firstHalfPasses = passes.filter((p) => p.period_id === 1);
-    const avgFirstHalfX =
-      firstHalfPasses.length > 0
-        ? firstHalfPasses.reduce((s, p) => s + p.start_x, 0) /
-          firstHalfPasses.length
-        : 0;
-    // 전반에 왼쪽(x < 20)에서 주로 플레이 → 왼쪽이 자기진영, 뒤집기 불필요
-    // 전반에 오른쪽(x >= 20)에서 주로 플레이 → 전반을 뒤집어야 함
-    // AI 기록은 전반에 홈팀이 오른쪽으로 공격하는 좌표(is_sides_swapped면 반대)라 추정하지 않고 정한다
+    // 화면은 이 선수가 늘 오른쪽으로 공격하게 그린다. 좌표는 전반에 홈팀이 오른쪽으로
+    // 공격하는 절대 좌표(is_sides_swapped면 반대)라, 전반을 뒤집을지는 홈·원정으로 정해진다
     const target = matchList.find((m) => m.match_id === targetMatchId);
-    const flipFirstHalf =
-      source === 'AI' && target
-        ? target.is_home === target.is_sides_swapped
-        : avgFirstHalfX >= 20;
+    const flipFirstHalf = target
+      ? target.is_home === target.is_sides_swapped
+      : false;
 
     return NextResponse.json({
       matches: matchList,
