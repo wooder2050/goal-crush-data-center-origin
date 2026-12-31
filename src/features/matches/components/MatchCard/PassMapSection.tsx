@@ -71,7 +71,7 @@ function PassMapGrid({
   );
 }
 
-/** 출처를 안 주면 대표 기록(직접 기록 우선) */
+/** 출처를 안 주면 직접 기록만 */
 function DefaultPassMap({
   matchId,
   homeTeamId,

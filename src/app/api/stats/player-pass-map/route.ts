@@ -1,7 +1,5 @@
-import { Prisma } from '@prisma/client';
 import { NextRequest, NextResponse } from 'next/server';
 
-import { primarySourceSql } from '@/features/matches/server/action-source';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
@@ -24,7 +22,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid player_id' }, { status: 400 });
     }
 
-    // 액션 데이터가 있는 경기 목록 (최신순)
+    // 직접 기록한 액션 데이터가 있는 경기 목록 (최신순) — AI 기록은 섞지 않음
     const matchList = await prisma.$queryRaw<
       Array<{
         match_id: number;
@@ -61,7 +59,7 @@ export async function GET(request: NextRequest) {
       JOIN teams at ON m.away_team_id = at.team_id
       JOIN player_match_stats pms ON pms.match_id = m.match_id AND pms.player_id = ${playerId}
       WHERE a.player_id = ${playerId}
-        AND ${Prisma.raw(primarySourceSql('a'))}
+        AND a.source = 'MANUAL'
       GROUP BY m.match_id, m.match_date, s.season_name,
                pms.team_id, m.home_team_id,
                ht.team_name, at.team_name, ht.logo, at.logo,
@@ -104,7 +102,7 @@ export async function GET(request: NextRequest) {
       WHERE pa.player_id = ${playerId}
         AND pa.match_id = ${targetMatchId}
         AND pa.action_type = 'PASS'
-        AND ${Prisma.raw(primarySourceSql('pa'))}
+        AND pa.source = 'MANUAL'
       ORDER BY time_seconds
     `;
 

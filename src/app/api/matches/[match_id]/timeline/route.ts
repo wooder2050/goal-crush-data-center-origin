@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-import { getPrimaryActionSource } from '@/features/matches/server/action-source';
 import { prisma } from '@/lib/prisma';
 
 export async function GET(
@@ -43,9 +42,6 @@ export async function GET(
       return NextResponse.json({ error: 'Match not found' }, { status: 404 });
     }
 
-    // 카드는 대표 기록(직접 기록 우선)에서만 — 두 기록이 함께 있으면 두 번 나오지 않게
-    const primarySource = (await getPrimaryActionSource(matchId)) ?? 'MANUAL';
-
     // 골, 어시스트, 카드 이벤트를 병렬 조회
     const [goals, assists, cardActions] = await Promise.all([
       prisma.goal.findMany({
@@ -75,10 +71,11 @@ export async function GET(
           },
         },
       }),
+      // 카드는 직접 기록에서만 — AI 기록은 섞지 않음
       prisma.matchAction.findMany({
         where: {
           match_id: matchId,
-          source: primarySource,
+          source: 'MANUAL',
           action_type: 'CARD',
         },
         include: {

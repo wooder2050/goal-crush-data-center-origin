@@ -1,4 +1,3 @@
-import { keepPrimarySource } from '@/features/matches/server/action-source';
 import { prisma } from '@/lib/prisma';
 
 import {
@@ -70,7 +69,9 @@ export async function buildXtGrid(): Promise<XtGrid> {
     return cachedGrid;
   }
 
-  const fetchedActions = await prisma.matchAction.findMany({
+  // 기준표는 직접 기록으로만 만든다 — AI 기록은 섞지 않음
+  const allActions = await prisma.matchAction.findMany({
+    where: { source: 'MANUAL' },
     include: {
       match: { select: { is_sides_swapped: true } },
     },
@@ -80,9 +81,6 @@ export async function buildXtGrid(): Promise<XtGrid> {
       { action_index: 'asc' },
     ],
   });
-
-  // 직접 기록이 있는 경기의 AI 기록은 빼고 경기마다 대표 기록 하나만
-  const allActions = keepPrimarySource(fetchedActions);
 
   // 좌표 정규화
   const normalized: NormalizedAction[] = allActions.map((a) => {
