@@ -18,11 +18,14 @@ const MAX_ITERATIONS = 50;
 // 메모리 캐시: xT 그리드는 전체 액션 데이터 기반이므로 자주 변하지 않음
 let cachedGrid: XtGrid | null = null;
 let cacheTimestamp = 0;
+// 여러 경기를 동시에 계산할 때 전체 액션을 한 번만 읽게 진행 중인 계산을 나눠 쓴다
+let pendingGrid: Promise<XtGrid> | null = null;
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10분
 
 /** 캐시 무효화 (새 액션 데이터 추가 시 호출) */
 export function invalidateXtGridCache(): void {
   cachedGrid = null;
+  pendingGrid = null;
   cacheTimestamp = 0;
 }
 
@@ -74,7 +77,24 @@ export async function buildXtGrid(): Promise<XtGrid> {
   if (cachedGrid && Date.now() - cacheTimestamp < CACHE_TTL_MS) {
     return cachedGrid;
   }
+  if (pendingGrid) return pendingGrid;
 
+  const run = computeXtGrid();
+  pendingGrid = run;
+  try {
+    const grid = await run;
+    // 계산하는 사이 기록이 바뀌어 무효화됐으면 캐시에 남기지 않는다
+    if (pendingGrid === run) {
+      cachedGrid = grid;
+      cacheTimestamp = Date.now();
+    }
+    return grid;
+  } finally {
+    if (pendingGrid === run) pendingGrid = null;
+  }
+}
+
+async function computeXtGrid(): Promise<XtGrid> {
   // 기준표는 직접 기록으로만 만든다 — AI 기록은 섞지 않음
   const allActions = await prisma.matchAction.findMany({
     where: { source: 'MANUAL' },
@@ -226,9 +246,6 @@ export async function buildXtGrid(): Promise<XtGrid> {
     xtGrid = newGrid;
     if (maxDelta < CONVERGENCE_THRESHOLD) break;
   }
-
-  cachedGrid = xtGrid;
-  cacheTimestamp = Date.now();
 
   return xtGrid;
 }

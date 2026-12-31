@@ -2,13 +2,14 @@
 
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import Image from 'next/image';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useId, useMemo, useState } from 'react';
 
 import type { ActionSourceType } from '@/features/matches/api-prisma';
 import { useGoalQuery } from '@/hooks/useGoalQuery';
 import { isLightColor } from '@/lib/utils';
 
 import PlayerRecordTabs, {
+  isSameSource,
   RecordTabMessage,
   usePlayerRecordSource,
 } from './PlayerRecordTabs';
@@ -138,6 +139,8 @@ function hasEnd(p: PassData): p is DrawablePass {
 
 // ── 피치 SVG ──
 function FutsalPitch({ passes }: { passes: DrawablePass[] }) {
+  // PC용·모바일용이 함께 그려지므로 화살촉 id를 따로 둔다(숨은 쪽을 가리키면 안 보임)
+  const markerId = useId().replace(/:/g, '');
   const successPasses = passes.filter((p) => p.result === 'SUCCESS');
   const failPasses = passes.filter((p) => p.result !== 'SUCCESS');
 
@@ -215,7 +218,7 @@ function FutsalPitch({ passes }: { passes: DrawablePass[] }) {
       {/* 화살촉 마커 정의 */}
       <defs>
         <marker
-          id="arrow-success"
+          id={`${markerId}-success`}
           markerWidth="6"
           markerHeight="4"
           refX="5"
@@ -225,7 +228,7 @@ function FutsalPitch({ passes }: { passes: DrawablePass[] }) {
           <path d="M0,0 L6,2 L0,4 Z" fill="rgba(22,163,74,0.8)" />
         </marker>
         <marker
-          id="arrow-fail"
+          id={`${markerId}-fail`}
           markerWidth="6"
           markerHeight="4"
           refX="5"
@@ -245,7 +248,7 @@ function FutsalPitch({ passes }: { passes: DrawablePass[] }) {
             y2={scaleY(p.end_y)}
             stroke="rgba(220,38,38,0.6)"
             strokeWidth="1"
-            markerEnd="url(#arrow-fail)"
+            markerEnd={`url(#${markerId}-fail)`}
           />
           <circle
             cx={scaleX(p.start_x)}
@@ -265,7 +268,7 @@ function FutsalPitch({ passes }: { passes: DrawablePass[] }) {
             y2={scaleY(p.end_y)}
             stroke="rgba(22,163,74,0.6)"
             strokeWidth="1"
-            markerEnd="url(#arrow-success)"
+            markerEnd={`url(#${markerId}-success)`}
           />
           <circle
             cx={scaleX(p.start_x)}
@@ -365,7 +368,8 @@ export default function PassMapCard({
     [playerId, selectedMatchId, record.source],
     {
       staleTime: 5 * 60 * 1000,
-      placeholderData: (prev: PassMapResponse | undefined) => prev,
+      placeholderData: (prev: PassMapResponse | undefined, prevQuery) =>
+        isSameSource(prevQuery, record.source) ? prev : undefined,
     }
   );
 
@@ -442,7 +446,7 @@ export default function PassMapCard({
   }, []);
 
   // 첫 로딩 중 스켈레톤
-  if (isLoading && !data) return <PassMapSkeleton />;
+  if (isLoading && !data && !record.summary) return <PassMapSkeleton />;
 
   const isEmpty = !data || matches.length === 0 || passes.length === 0;
   if (isEmpty && !record.summary) return null;
@@ -457,7 +461,7 @@ export default function PassMapCard({
         record={record}
         onChange={resetView}
         manualNote="운영자가 방송 화면을 보고 직접 기록한 패스입니다."
-        aiNote="위치는 화면을 보고 어림한 값입니다."
+        aiNote="위치는 어림값이고, 킥인·코너킥·골키퍼 배급은 뺀 패스입니다."
       />
       {isEmpty && <RecordTabMessage isLoading={isFetching} />}
 
@@ -468,6 +472,12 @@ export default function PassMapCard({
         {/* 좌: 피치 */}
         <div className="flex-1 p-4">
           <FutsalPitch passes={filteredPasses.filter(hasEnd)} />
+          {passes.some((p) => !hasEnd(p)) && (
+            <p className="mt-2 text-center text-[12px] text-gray-500">
+              끝 위치를 확인하지 못한 패스{' '}
+              {passes.filter((p) => !hasEnd(p)).length}개는 그리지 않았습니다.
+            </p>
+          )}
           {/* 범례 */}
           <div className="mt-2 flex justify-center gap-5">
             <div className="flex items-center gap-1.5 text-[12px]">

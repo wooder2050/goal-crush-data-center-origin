@@ -328,7 +328,7 @@ export default function MatchLogCard({ playerId }: { playerId: number }) {
       <PlayerRecordTabs
         record={record}
         onChange={resetPages}
-        manualNote="공식 경기 기록과 운영자가 직접 기록한 평점입니다."
+        manualNote="공식 경기 기록과, 운영자가 기록한 플레이로 계산한 평점입니다."
         aiNote="AI 기록이 있는 경기만 나옵니다."
       />
       {isEmpty && <RecordTabMessage isLoading={false} />}

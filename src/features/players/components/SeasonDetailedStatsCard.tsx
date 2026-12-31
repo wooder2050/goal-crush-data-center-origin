@@ -8,6 +8,7 @@ import { useGoalQuery } from '@/hooks/useGoalQuery';
 import { shortenSeasonName } from '@/lib/utils';
 
 import PlayerRecordTabs, {
+  isSameSource,
   RecordTabMessage,
   usePlayerRecordSource,
 } from './PlayerRecordTabs';
@@ -272,9 +273,11 @@ function StatBar({
 function CategoryHeader({
   label,
   isFirst,
+  isAi,
 }: {
   label: string;
   isFirst: boolean;
+  isAi: boolean;
 }) {
   return (
     <div className="flex items-center border-b border-gray-200 pb-2">
@@ -287,7 +290,7 @@ function CategoryHeader({
       {isFirst && (
         <span className="flex w-[45%] shrink-0 items-center justify-center text-[13px] text-gray-400">
           순위
-          <RankTooltip />
+          <RankTooltip isAi={isAi} />
         </span>
       )}
       {!isFirst && <span className="w-[45%] shrink-0" />}
@@ -295,15 +298,16 @@ function CategoryHeader({
   );
 }
 
-function RankTooltip() {
+function RankTooltip({ isAi }: { isAi: boolean }) {
   return (
     <span className="group relative ml-1 inline-flex cursor-help items-center">
       <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-gray-300 text-[10px] text-gray-400">
         ?
       </span>
       <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 w-64 -translate-x-1/2 rounded-lg bg-gray-800 px-3 py-2.5 text-[11px] leading-relaxed text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100">
-        막대 그래프는 해당 시즌의 모든 선수와 비교한 백분위 순위입니다. 녹색은
-        상위권, 주황색은 중위권, 빨간색은 하위권을 나타냅니다.
+        막대 그래프는 해당 시즌{isAi ? '에 AI 기록이 있는' : '의 모든'} 선수와
+        비교한 백분위 순위입니다. 녹색은 상위권, 주황색은 중위권, 빨간색은
+        하위권을 나타냅니다.
       </span>
     </span>
   );
@@ -336,8 +340,9 @@ export default function SeasonDetailedStatsCard({
     [playerId, selectedSeasonId, record.source],
     {
       staleTime: 5 * 60 * 1000,
-      // 시즌·탭을 바꾸는 동안 카드가 사라졌다 나타나지 않게 이전 값을 흐리게 둔다
-      placeholderData: (prev: DetailedStatsResponse | undefined) => prev,
+      // 시즌을 바꾸는 동안 카드가 사라졌다 나타나지 않게 이전 값을 흐리게 둔다
+      placeholderData: (prev: DetailedStatsResponse | undefined, prevQuery) =>
+        isSameSource(prevQuery, record.source) ? prev : undefined,
     }
   );
 
@@ -494,7 +499,7 @@ export default function SeasonDetailedStatsCard({
         record={record}
         onChange={resetSeason}
         manualNote="운영자가 방송 화면을 보고 직접 기록한 값입니다."
-        aiNote="순위는 AI 기록이 있는 선수끼리 비교한 값입니다."
+        aiNote="순위도 AI 기록이 있는 선수끼리만 비교합니다."
       />
       {isEmpty && <RecordTabMessage isLoading={isFetching} />}
 
@@ -538,7 +543,11 @@ export default function SeasonDetailedStatsCard({
         <div className="space-y-4">
           {renderedCategories.map((cat, catIdx) => (
             <div key={cat.label}>
-              <CategoryHeader label={cat.label} isFirst={catIdx === 0} />
+              <CategoryHeader
+                label={cat.label}
+                isFirst={catIdx === 0}
+                isAi={isAi}
+              />
               <div>
                 {cat.items.map((item) => (
                   <StatBar

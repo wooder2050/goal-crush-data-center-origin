@@ -531,7 +531,7 @@ function PlayerDetailContentInner({
         {/* Left Column (2/3) */}
         <div className="space-y-4 lg:col-span-2">
           {/* Current Season Stats */}
-          <CurrentSeasonCard key={playerId} playerId={playerId} />
+          <CurrentSeasonCard key={`season-${playerId}`} playerId={playerId} />
 
           {/* Compare */}
           <Link
@@ -543,12 +543,12 @@ function PlayerDetailContentInner({
           </Link>
 
           {/* Match Log */}
-          <MatchLogCard key={playerId} playerId={playerId} />
+          <MatchLogCard key={`log-${playerId}`} playerId={playerId} />
 
           {/* Pass Map — desktop only here (mobile: rendered below right column) */}
           <div className="hidden lg:block">
             <PassMapCard
-              key={playerId}
+              key={`passmap-${playerId}`}
               playerId={playerId}
               teamColor={
                 activeTeam?.primary_color &&
@@ -561,7 +561,10 @@ function PlayerDetailContentInner({
 
           {/* Season Detailed Stats — desktop only here */}
           <div className="hidden lg:block">
-            <SeasonDetailedStatsCard key={playerId} playerId={playerId} />
+            <SeasonDetailedStatsCard
+              key={`stats-${playerId}`}
+              playerId={playerId}
+            />
           </div>
 
           {/* About — desktop only here */}
@@ -620,7 +623,7 @@ function PlayerDetailContentInner({
       {/* Mobile-only: Pass Map, Season Stats, About — placed at the very bottom */}
       <div className="mt-4 space-y-4 lg:hidden">
         <PassMapCard
-          key={playerId}
+          key={`passmap-${playerId}`}
           playerId={playerId}
           teamColor={
             activeTeam?.primary_color && !isNearWhite(activeTeam.primary_color)
@@ -628,7 +631,10 @@ function PlayerDetailContentInner({
               : teamAccent
           }
         />
-        <SeasonDetailedStatsCard key={playerId} playerId={playerId} />
+        <SeasonDetailedStatsCard
+          key={`stats-${playerId}`}
+          playerId={playerId}
+        />
         <PlayerAboutCard about={player?.about} />
       </div>
     </div>

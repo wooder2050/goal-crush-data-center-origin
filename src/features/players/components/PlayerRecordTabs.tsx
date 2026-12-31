@@ -45,6 +45,17 @@ export function usePlayerRecordSource(
   };
 }
 
+/**
+ * 경기·시즌을 바꾸는 동안은 이전 값을 흐리게 두되, 출처를 바꿀 때는 비운다
+ * — AI 탭 아래에 직접 기록 숫자가 잠깐이라도 보이지 않게. 쿼리 인자의 마지막이 출처여야 한다.
+ */
+export function isSameSource(
+  prevQuery: { queryKey: readonly unknown[] } | undefined,
+  source: ActionSourceType
+) {
+  return String(prevQuery?.queryKey[1]).endsWith(`"${source}"]`);
+}
+
 /** 카드 머리말 아래 한 줄: [직접 기록 | AI 기록] 전환과 안내. AI 기록이 없으면 아무것도 그리지 않는다. */
 export default function PlayerRecordTabs({
   record,
@@ -81,7 +92,10 @@ export default function PlayerRecordTabs({
 /** AI 탭의 값을 불러오는 중이거나 없을 때 — 카드와 탭은 남겨 다시 돌아갈 수 있게 */
 export function RecordTabMessage({ isLoading }: { isLoading: boolean }) {
   return (
-    <p className="px-6 py-10 text-center text-[14px] text-gray-500">
+    <p
+      role="status"
+      className="flex min-h-[200px] items-center justify-center px-6 text-center text-[14px] text-gray-500"
+    >
       {isLoading ? '기록을 불러오는 중입니다.' : '기록을 불러오지 못했습니다.'}
     </p>
   );

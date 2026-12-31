@@ -69,6 +69,7 @@ function getAiMatchRatings(ref: AiMatchRef) {
         team_id: r.team_id,
       });
       return {
+        stats,
         ratings: rated.map((r) => ({ ...pick(r), rating: r.rating })),
         xtRatings: xt.map((r) => ({ ...pick(r), xt_rating: r.xt_rating })),
       };
@@ -120,12 +121,9 @@ export async function getPlayerAiMatchIds(playerId: number) {
 export async function loadAiMatchLog(matchIds: number[]) {
   if (matchIds.length === 0) return { stats: [], ratings: [], xtRatings: [] };
   const refs = await findAiMatches({ match_ids: matchIds });
-  const [stats, rated] = await Promise.all([
-    Promise.all(refs.map(getAiMatchStats)),
-    Promise.all(refs.map(getAiMatchRatings)),
-  ]);
+  const rated = await Promise.all(refs.map(getAiMatchRatings));
   return {
-    stats: stats.flat(),
+    stats: rated.flatMap((r) => r.stats),
     ratings: rated.flatMap((r) => r.ratings),
     xtRatings: rated.flatMap((r) => r.xtRatings),
   };
