@@ -3,8 +3,15 @@
 import { ChevronDown } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import type { ActionSourceType } from '@/features/matches/api-prisma';
 import { useGoalQuery } from '@/hooks/useGoalQuery';
 import { shortenSeasonName } from '@/lib/utils';
+
+import PlayerRecordTabs, {
+  isSameSource,
+  RecordTabMessage,
+  usePlayerRecordSource,
+} from './PlayerRecordTabs';
 
 interface StatItem {
   value: number;
@@ -32,21 +39,28 @@ interface DetailedStatsResponse {
   seasons: SeasonOption[];
   season_id: number;
   total_players: number;
+  /** AI 기록 탭에만 — 골키퍼 지표는 골키퍼끼리 비교한다 */
+  total_goalkeepers?: number;
   is_goalkeeper: boolean;
   data: DetailedStatsData | null;
 }
 
 async function fetchDetailedStats(
   playerId: number,
-  seasonId?: number
+  seasonId: number | undefined,
+  source: ActionSourceType
 ): Promise<DetailedStatsResponse> {
-  const qs = seasonId ? `&season_id=${seasonId}` : '';
+  const qs =
+    (seasonId ? `&season_id=${seasonId}` : '') +
+    (source === 'AI' ? '&source=AI' : '');
   const res = await fetch(
     `/api/stats/player-detailed-stats?player_id=${playerId}${qs}`
   );
   if (!res.ok) throw new Error('Failed to fetch detailed stats');
   return res.json();
 }
+
+fetchDetailedStats.queryKey = 'player-detailed-stats';
 
 // ── 필드 플레이어 지표 정의 ──
 type StatDef = {
@@ -261,9 +275,11 @@ function StatBar({
 function CategoryHeader({
   label,
   isFirst,
+  isAi,
 }: {
   label: string;
   isFirst: boolean;
+  isAi: boolean;
 }) {
   return (
     <div className="flex items-center border-b border-gray-200 pb-2">
@@ -276,7 +292,7 @@ function CategoryHeader({
       {isFirst && (
         <span className="flex w-[45%] shrink-0 items-center justify-center text-[13px] text-gray-400">
           순위
-          <RankTooltip />
+          <RankTooltip isAi={isAi} />
         </span>
       )}
       {!isFirst && <span className="w-[45%] shrink-0" />}
@@ -284,15 +300,16 @@ function CategoryHeader({
   );
 }
 
-function RankTooltip() {
+function RankTooltip({ isAi }: { isAi: boolean }) {
   return (
     <span className="group relative ml-1 inline-flex cursor-help items-center">
       <span className="inline-flex h-4 w-4 items-center justify-center rounded-full border border-gray-300 text-[10px] text-gray-400">
         ?
       </span>
       <span className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-2 w-64 -translate-x-1/2 rounded-lg bg-gray-800 px-3 py-2.5 text-[11px] leading-relaxed text-white opacity-0 shadow-lg transition-opacity group-hover:opacity-100">
-        막대 그래프는 해당 시즌의 모든 선수와 비교한 백분위 순위입니다. 녹색은
-        상위권, 주황색은 중위권, 빨간색은 하위권을 나타냅니다.
+        막대 그래프는 해당 시즌{isAi ? '에 AI 기록이 있는' : '의 모든'} 선수와
+        비교한 백분위 순위입니다. 녹색은 상위권, 주황색은 중위권, 빨간색은
+        하위권을 나타냅니다.
       </span>
     </span>
   );
@@ -310,10 +327,25 @@ export default function SeasonDetailedStatsCard({
   const [mode, setMode] = useState<'total' | 'per_match'>('total');
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  const { data } = useGoalQuery(
+  const record = usePlayerRecordSource(playerId, (s) => ({
+    ai: s.ai_runs.length > 0,
+    manual: s.manual_stats_count > 0,
+  }));
+  const isAi = record.source === 'AI';
+  const resetSeason = useCallback(() => {
+    setSelectedSeasonId(undefined);
+    setDropdownOpen(false);
+  }, []);
+
+  const { data, isFetching } = useGoalQuery(
     fetchDetailedStats,
-    [playerId, selectedSeasonId],
-    { staleTime: 5 * 60 * 1000 }
+    [playerId, selectedSeasonId, record.source],
+    {
+      staleTime: 5 * 60 * 1000,
+      // 시즌을 바꾸는 동안 카드가 사라졌다 나타나지 않게 이전 값을 흐리게 둔다
+      placeholderData: (prev: DetailedStatsResponse | undefined, prevQuery) =>
+        isSameSource(prevQuery, record.source) ? prev : undefined,
+    }
   );
 
   useEffect(() => {
@@ -405,16 +437,12 @@ export default function SeasonDetailedStatsCard({
     }>;
   }, [stats, statDefs, mode, matches]);
 
-  if (
-    !data?.data ||
-    !data.seasons ||
-    data.seasons.length === 0 ||
-    renderedCategories.length === 0
-  )
-    return null;
+  const isEmpty =
+    !data?.data || !data.seasons?.length || renderedCategories.length === 0;
+  if (isEmpty && !record.summary) return null;
 
-  const seasons = data.seasons;
-  const currentSeason = seasons.find((s) => s.season_id === data.season_id);
+  const seasons = data?.seasons ?? [];
+  const currentSeason = seasons.find((s) => s.season_id === data?.season_id);
 
   return (
     <div className="overflow-hidden rounded-2xl border border-[#F0F0F0] bg-white">
@@ -453,7 +481,7 @@ export default function SeasonDetailedStatsCard({
                   key={s.season_id}
                   onClick={() => handleSelectSeason(s.season_id)}
                   className={`flex w-full items-center justify-between px-4 py-2.5 text-left text-[14px] transition-colors hover:bg-gray-50 ${
-                    s.season_id === data.season_id
+                    s.season_id === data?.season_id
                       ? 'font-medium text-gray-900'
                       : 'text-gray-600'
                   }`}
@@ -469,10 +497,25 @@ export default function SeasonDetailedStatsCard({
         </div>
       </div>
 
+      <PlayerRecordTabs
+        record={record}
+        onChange={resetSeason}
+        manualNote="운영자가 방송 화면을 보고 직접 기록한 값입니다."
+        aiNote="순위도 AI 기록이 있는 선수끼리만 비교합니다."
+      />
+      {isEmpty && <RecordTabMessage isLoading={isFetching} />}
+
       {/* Mode toggle + info */}
-      <div className="flex items-center justify-between px-5 pt-4 pb-2">
+      <div
+        className={`items-center justify-between px-5 pt-4 pb-2 ${isEmpty ? 'hidden' : 'flex'}`}
+      >
         <p className="text-[12px] text-gray-400">
           {stats?.matches ?? 0}경기 기준
+          {isAi && data
+            ? data.is_goalkeeper
+              ? ` · ${data.total_players}명 비교(골키퍼 지표는 ${data.total_goalkeepers}명)`
+              : ` · ${data.total_players}명 비교`
+            : ''}
         </p>
         <div className="flex overflow-hidden rounded-lg border border-gray-200 text-[12px]">
           <button
@@ -499,11 +542,18 @@ export default function SeasonDetailedStatsCard({
       </div>
 
       {/* Stats */}
-      <div className="px-5 pb-5">
+      <div
+        className={`px-5 pb-5 transition-opacity ${isFetching ? 'opacity-50' : 'opacity-100'}`}
+        hidden={isEmpty}
+      >
         <div className="space-y-4">
           {renderedCategories.map((cat, catIdx) => (
             <div key={cat.label}>
-              <CategoryHeader label={cat.label} isFirst={catIdx === 0} />
+              <CategoryHeader
+                label={cat.label}
+                isFirst={catIdx === 0}
+                isAi={isAi}
+              />
               <div>
                 {cat.items.map((item) => (
                   <StatBar

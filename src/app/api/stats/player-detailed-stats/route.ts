@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { parseActionSource } from '@/features/matches/server/action-source';
+import {
+  getPlayerAiSeasons,
+  loadAiSeasonStats,
+} from '@/features/players/ai-records-server';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
@@ -28,6 +33,8 @@ type LeagueRow = {
   goals_conceded: number;
 };
 
+// GET /api/stats/player-detailed-stats?player_id=&season_id=&source=AI
+// source=AI: AI 기록이 있는 경기만 합산하고, 백분위도 AI 기록이 있는 선수끼리 비교
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -47,9 +54,12 @@ export async function GET(request: NextRequest) {
     }
 
     // 상세 통계가 있는 시즌 목록
-    const availableSeasons = await prisma.$queryRaw<
-      Array<{ season_id: number; season_name: string; match_count: number }>
-    >`
+    const isAi = parseActionSource(searchParams.get('source')) === 'AI';
+    const availableSeasons = isAi
+      ? await getPlayerAiSeasons(playerId)
+      : await prisma.$queryRaw<
+          Array<{ season_id: number; season_name: string; match_count: number }>
+        >`
       SELECT s.season_id, s.season_name, COUNT(*)::int as match_count
       FROM player_match_detailed_stats d
       JOIN matches m ON d.match_id = m.match_id
@@ -71,42 +81,51 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid season_id' }, { status: 400 });
     }
 
+    const ai = isAi ? await loadAiSeasonStats(playerId, targetSeasonId) : null;
+    const aiPosition = ai?.mainPosition ? [{ position: ai.mainPosition }] : [];
+
     // 선수 통계, 포지션, 리그 통계, 골키퍼 목록을 병렬 조회
-    const [playerStatsArr, positionRows, leagueStats, gkPlayers] =
-      await Promise.all([
-        // 선수의 해당 시즌 상세 통계 합산
-        prisma.$queryRaw<
-          Array<{
-            matches: number;
-            goals: number;
-            assists: number;
-            shots: number;
-            shots_on_target: number;
-            shot_accuracy: number;
-            passes: number;
-            passes_completed: number;
-            pass_accuracy: number;
-            key_passes: number;
-            tackles: number;
-            tackles_won: number;
-            interceptions: number;
-            clearances: number;
-            dribbles: number;
-            fouls: number;
-            yellow_cards: number;
-            red_cards: number;
-            saves: number;
-            goals_conceded: number;
-            corner_kicks: number;
-            free_kicks: number;
-            penalty_goals: number;
-            penalty_misses: number;
-            penalty_saves: number;
-            possession_time: number;
-            gk_throws: number;
-            gk_throws_completed: number;
-          }>
-        >`
+    const [playerStatsArr, positionRows, leagueStats, gkPlayers] = ai
+      ? [
+          ai.player ? [ai.player] : [],
+          aiPosition,
+          ai.league,
+          ai.goalkeeperIds.map((player_id) => ({ player_id })),
+        ]
+      : await Promise.all([
+          // 선수의 해당 시즌 상세 통계 합산
+          prisma.$queryRaw<
+            Array<{
+              matches: number;
+              goals: number;
+              assists: number;
+              shots: number;
+              shots_on_target: number;
+              shot_accuracy: number;
+              passes: number;
+              passes_completed: number;
+              pass_accuracy: number;
+              key_passes: number;
+              tackles: number;
+              tackles_won: number;
+              interceptions: number;
+              clearances: number;
+              dribbles: number;
+              fouls: number;
+              yellow_cards: number;
+              red_cards: number;
+              saves: number;
+              goals_conceded: number;
+              corner_kicks: number;
+              free_kicks: number;
+              penalty_goals: number;
+              penalty_misses: number;
+              penalty_saves: number;
+              possession_time: number;
+              gk_throws: number;
+              gk_throws_completed: number;
+            }>
+          >`
         SELECT
           COUNT(*)::int as matches,
           SUM(d.goals)::int as goals,
@@ -144,8 +163,8 @@ export async function GET(request: NextRequest) {
         JOIN matches m ON d.match_id = m.match_id
         WHERE d.player_id = ${playerId} AND m.season_id = ${targetSeasonId}
       `,
-        // 골키퍼 판단
-        prisma.$queryRaw<Array<{ position: string; cnt: number }>>`
+          // 골키퍼 판단
+          prisma.$queryRaw<Array<{ position: string; cnt: number }>>`
         SELECT pms.position, COUNT(*)::int as cnt
         FROM player_match_stats pms
         JOIN matches m ON pms.match_id = m.match_id
@@ -155,8 +174,8 @@ export async function GET(request: NextRequest) {
         ORDER BY cnt DESC
         LIMIT 1
       `,
-        // 리그 내 선수별 합산
-        prisma.$queryRaw<LeagueRow[]>`
+          // 리그 내 선수별 합산
+          prisma.$queryRaw<LeagueRow[]>`
         SELECT
           d.player_id,
           COUNT(*)::int as matches,
@@ -186,14 +205,14 @@ export async function GET(request: NextRequest) {
         WHERE m.season_id = ${targetSeasonId}
         GROUP BY d.player_id
       `,
-        // 골키퍼 목록 (병렬 조회)
-        prisma.$queryRaw<Array<{ player_id: number }>>`
+          // 골키퍼 목록 (병렬 조회)
+          prisma.$queryRaw<Array<{ player_id: number }>>`
         SELECT DISTINCT pms.player_id
         FROM player_match_stats pms
         JOIN matches m2 ON pms.match_id = m2.match_id
         WHERE m2.season_id = ${targetSeasonId} AND pms.position = 'GK'
       `,
-      ]);
+        ]);
 
     const playerStats = playerStatsArr[0];
 
@@ -362,7 +381,9 @@ export async function GET(request: NextRequest) {
 
     // 골키퍼 클린시트 계산 (골키퍼인 경우만)
     let cleanSheets = 0;
-    if (isGoalkeeper) {
+    if (ai) {
+      cleanSheets = ai.cleanSheets;
+    } else if (isGoalkeeper) {
       const csResult = await prisma.$queryRaw<Array<{ clean_sheets: number }>>`
         SELECT COUNT(*)::int as clean_sheets
         FROM player_match_stats pms
@@ -452,6 +473,7 @@ export async function GET(request: NextRequest) {
       seasons: availableSeasons,
       season_id: targetSeasonId,
       total_players: totalPlayers,
+      ...(isAi ? { total_goalkeepers: totalGKs } : {}),
       is_goalkeeper: isGoalkeeper,
       data: stats,
     });

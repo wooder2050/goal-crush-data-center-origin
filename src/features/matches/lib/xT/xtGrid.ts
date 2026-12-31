@@ -18,11 +18,14 @@ const MAX_ITERATIONS = 50;
 // 메모리 캐시: xT 그리드는 전체 액션 데이터 기반이므로 자주 변하지 않음
 let cachedGrid: XtGrid | null = null;
 let cacheTimestamp = 0;
+// 여러 경기를 동시에 계산할 때 전체 액션을 한 번만 읽게 진행 중인 계산을 나눠 쓴다
+let pendingGrid: Promise<XtGrid> | null = null;
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10분
 
 /** 캐시 무효화 (새 액션 데이터 추가 시 호출) */
 export function invalidateXtGridCache(): void {
   cachedGrid = null;
+  pendingGrid = null;
   cacheTimestamp = 0;
 }
 
@@ -39,15 +42,21 @@ export function coordToZone(x: number, y: number): ZoneCoord {
   return { col, row };
 }
 
-/** 좌표 정규화: 공격 방향이 항상 x=40 쪽이 되도록 */
+/**
+ * 좌표 정규화: 그 팀의 공격 방향이 항상 x=40 쪽이 되도록.
+ * 원본은 두 팀이 같은 피치를 쓰는 절대 좌표로, 전반에 홈팀이 x=40 쪽으로 공격한다
+ * (is_sides_swapped면 반대). 원정팀은 늘 홈팀과 반대 방향이다.
+ */
 export function normalizeCoordinates(
   x: number,
   y: number,
   periodId: number,
-  isSidesSwapped: boolean = false
+  isSidesSwapped: boolean,
+  isHomeTeam: boolean
 ): { x: number; y: number } {
   const isSecondHalf = periodId === 2 || periodId === 4;
-  const shouldInvert = isSidesSwapped ? !isSecondHalf : isSecondHalf;
+  const homeAttacksRight = isSecondHalf === isSidesSwapped;
+  const shouldInvert = homeAttacksRight !== isHomeTeam;
   if (shouldInvert) {
     return { x: PITCH_WIDTH - x, y: PITCH_HEIGHT - y };
   }
@@ -68,12 +77,42 @@ export async function buildXtGrid(): Promise<XtGrid> {
   if (cachedGrid && Date.now() - cacheTimestamp < CACHE_TTL_MS) {
     return cachedGrid;
   }
+  if (pendingGrid) return pendingGrid;
 
+  const run = computeXtGrid();
+  pendingGrid = run;
+  try {
+    const grid = await run;
+    // 계산하는 사이 기록이 바뀌어 무효화됐으면 캐시에 남기지 않는다
+    if (pendingGrid === run) {
+      cachedGrid = grid;
+      cacheTimestamp = Date.now();
+    }
+    return grid;
+  } finally {
+    if (pendingGrid === run) pendingGrid = null;
+  }
+}
+
+async function computeXtGrid(): Promise<XtGrid> {
   // 기준표는 직접 기록으로만 만든다 — AI 기록은 섞지 않음
   const allActions = await prisma.matchAction.findMany({
     where: { source: 'MANUAL' },
-    include: {
-      match: { select: { is_sides_swapped: true } },
+    select: {
+      action_id: true,
+      match_id: true,
+      period_id: true,
+      action_index: true,
+      time_seconds: true,
+      player_id: true,
+      team_id: true,
+      action_type: true,
+      result: true,
+      start_x: true,
+      start_y: true,
+      end_x: true,
+      end_y: true,
+      match: { select: { is_sides_swapped: true, home_team_id: true } },
     },
     orderBy: [
       { match_id: 'asc' },
@@ -84,11 +123,13 @@ export async function buildXtGrid(): Promise<XtGrid> {
 
   // 좌표 정규화
   const normalized: NormalizedAction[] = allActions.map((a) => {
+    const isHomeTeam = a.team_id === a.match.home_team_id;
     const startNorm = normalizeCoordinates(
       a.start_x,
       a.start_y,
       a.period_id,
-      a.match?.is_sides_swapped ?? false
+      a.match.is_sides_swapped ?? false,
+      isHomeTeam
     );
     const endNorm =
       a.end_x != null && a.end_y != null
@@ -96,7 +137,8 @@ export async function buildXtGrid(): Promise<XtGrid> {
             a.end_x,
             a.end_y,
             a.period_id,
-            a.match?.is_sides_swapped ?? false
+            a.match.is_sides_swapped ?? false,
+            isHomeTeam
           )
         : null;
     return {
@@ -217,9 +259,6 @@ export async function buildXtGrid(): Promise<XtGrid> {
     xtGrid = newGrid;
     if (maxDelta < CONVERGENCE_THRESHOLD) break;
   }
-
-  cachedGrid = xtGrid;
-  cacheTimestamp = Date.now();
 
   return xtGrid;
 }

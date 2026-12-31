@@ -5,6 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { useCallback, useRef, useState } from 'react';
 
+import type { ActionSourceType } from '@/features/matches/api-prisma';
 import { useGoalQuery } from '@/hooks/useGoalQuery';
 import {
   formatTeamRank,
@@ -12,6 +13,11 @@ import {
   type TeamRank,
 } from '@/lib/team-rank';
 import { shortenSeasonName } from '@/lib/utils';
+
+import PlayerRecordTabs, {
+  RecordTabMessage,
+  usePlayerRecordSource,
+} from './PlayerRecordTabs';
 
 // 모듈 레벨 정규식 (js-hoist-regexp)
 const RE_SEASON_NUM = /시즌\s*(\d+)\s*/g;
@@ -59,17 +65,21 @@ interface MatchLogResponse {
 
 async function fetchMatchLog(
   playerId: number,
-  cursor: string | null
+  cursor: string | null,
+  source: ActionSourceType
 ): Promise<MatchLogResponse> {
   const params = new URLSearchParams({
     player_id: String(playerId),
     limit: '10',
   });
   if (cursor) params.set('cursor', cursor);
+  if (source === 'AI') params.set('source', 'AI');
   const res = await fetch(`/api/stats/player-match-log?${params}`);
   if (!res.ok) throw new Error('Failed to fetch match log');
   return res.json();
 }
+
+fetchMatchLog.queryKey = 'player-match-log';
 
 function RatingBadge({ value }: { value: number | null }) {
   if (value == null)
@@ -149,9 +159,21 @@ export default function MatchLogCard({ playerId }: { playerId: number }) {
   // 이전 페이지 커서 스택 (뒤로 가기용)
   const cursorStackRef = useRef<string[]>([]);
 
-  const { data, isLoading } = useGoalQuery(fetchMatchLog, [playerId, cursor], {
-    staleTime: 5 * 60 * 1000,
-  });
+  const record = usePlayerRecordSource(playerId, (s) => ({
+    ai: s.ai_runs.length > 0,
+    manual: true,
+  }));
+  const { data, isLoading } = useGoalQuery(
+    fetchMatchLog,
+    [playerId, cursor, record.source],
+    { staleTime: 5 * 60 * 1000 }
+  );
+  const resetPages = useCallback(() => {
+    cursorStackRef.current = [];
+    setCursor(null);
+    setPageNum(1);
+    setMobilePageNum(1);
+  }, []);
 
   const goNext = useCallback(() => {
     if (!data?.nextCursor) return;
@@ -199,8 +221,8 @@ export default function MatchLogCard({ playerId }: { playerId: number }) {
     }
   }, [mobilePageNum, pageNum, limit]);
 
-  if (!data && !isLoading) return null;
-  if (!isLoading && (!data || data.items.length === 0)) return null;
+  const isEmpty = !isLoading && (!data || data.items.length === 0);
+  if (isEmpty && !record.summary) return null;
 
   const totalPages = data ? Math.ceil(data.total / limit) : 1;
   const mobileStart = (mobilePageNum - 1) * MOBILE_PAGE_SIZE;
@@ -303,6 +325,14 @@ export default function MatchLogCard({ playerId }: { playerId: number }) {
         )}
       </div>
 
+      <PlayerRecordTabs
+        record={record}
+        onChange={resetPages}
+        manualNote="공식 경기 기록과, 운영자가 기록한 플레이로 계산한 평점입니다."
+        aiNote="AI 기록이 있는 경기만 나옵니다."
+      />
+      {isEmpty && <RecordTabMessage isLoading={false} />}
+
       {/* Column headers */}
       <div className="hidden items-center border-b border-gray-100 px-4 py-2 text-[10px] text-gray-400 sm:flex">
         <span className="w-20">시즌</span>
@@ -319,10 +349,10 @@ export default function MatchLogCard({ playerId }: { playerId: number }) {
 
       {/* Desktop rows */}
       <div className="hidden divide-y divide-gray-100 sm:block">
-        {isLoading || !data ? (
+        {isLoading ? (
           <SkeletonRows />
         ) : (
-          data.items.map((item) => (
+          allItems.map((item) => (
             <Link
               key={item.match_id}
               href={`/matches/${item.match_id}`}
@@ -386,7 +416,7 @@ export default function MatchLogCard({ playerId }: { playerId: number }) {
 
       {/* Mobile rows — 4 items per page */}
       <div className="divide-y divide-gray-100 sm:hidden">
-        {isLoading || !data ? (
+        {isLoading ? (
           <SkeletonRows />
         ) : (
           mobileVisible.map((item) => (

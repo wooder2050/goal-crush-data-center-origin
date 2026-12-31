@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 
+import { parseActionSource } from '@/features/matches/server/action-source';
+import {
+  loadAiMatchLog,
+  loadAiSeasonStats,
+} from '@/features/players/ai-records-server';
 import {
   calcAvgRating,
   calcGoalkeeperStats,
@@ -10,6 +15,8 @@ import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
 
+// GET /api/stats/player-current-season?player_id=&source=AI
+// source=AI: 최신 시즌 중 AI 기록이 있는 경기만 AI 플레이로 계산(저장 안 함)
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
@@ -35,6 +42,12 @@ export async function GET(request: NextRequest) {
 
     if (!latestSeason) {
       return NextResponse.json({ data: null });
+    }
+
+    if (parseActionSource(searchParams.get('source')) === 'AI') {
+      return NextResponse.json({
+        data: await buildAiSeasonData(playerId, latestSeason),
+      });
     }
 
     // 시즌 스탯, 경기별 스탯, 평점, xT 평점, PK 선방을 병렬 조회
@@ -139,4 +152,45 @@ export async function GET(request: NextRequest) {
       { status: 500 }
     );
   }
+}
+
+async function buildAiSeasonData(
+  playerId: number,
+  season: { season_id: number; season_name: string }
+) {
+  const { player, mainPosition, cleanSheets, matchIds } =
+    await loadAiSeasonStats(playerId, season.season_id);
+  if (!player) return null;
+
+  const [{ ratings, xtRatings }, lineups] = await Promise.all([
+    loadAiMatchLog(matchIds),
+    prisma.playerMatchStats.findMany({
+      where: { player_id: playerId, match_id: { in: matchIds } },
+      select: {
+        team: { select: { team_id: true, team_name: true, logo: true } },
+      },
+      orderBy: { match_id: 'desc' },
+    }),
+  ]);
+  const mine = (r: { player_id: number }) => r.player_id === playerId;
+
+  return {
+    season_id: season.season_id,
+    season_name: season.season_name,
+    team: lineups[0]?.team ?? null,
+    is_goalkeeper: mainPosition === 'GK',
+    matches: player.matches,
+    goals: player.goals,
+    assists: player.assists,
+    key_passes: player.key_passes,
+    yellow_cards: player.yellow_cards,
+    red_cards: player.red_cards,
+    clean_sheets: cleanSheets,
+    goals_conceded: player.goals_conceded,
+    saves: player.saves,
+    avg_rating: calcAvgRating(ratings.filter(mine).map((r) => r.rating)),
+    avg_xt_rating: calcAvgRating(
+      xtRatings.filter(mine).map((r) => r.xt_rating)
+    ),
+  };
 }

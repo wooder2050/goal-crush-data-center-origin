@@ -5,7 +5,13 @@ import {
 import { prisma } from '@/lib/prisma';
 
 import { getPositionText } from '../matchUtils';
-import { ActionXtValue, PlayerXtResult, XtBreakdown } from './types';
+import {
+  ActionXtValue,
+  PlayerXtResult,
+  XT_GRID_COLS,
+  XT_GRID_ROWS,
+  XtBreakdown,
+} from './types';
 import { buildXtGrid, coordToZone, normalizeCoordinates } from './xtGrid';
 
 const BALL_MOVING_ACTIONS = new Set([
@@ -104,15 +110,23 @@ export async function calculateMatchXtRatings(
 
   // 좌표 정규화
   const actions = rawActions.map((a) => {
+    const isHomeTeam = a.team_id === match.home_team_id;
     const startNorm = normalizeCoordinates(
       a.start_x,
       a.start_y,
       a.period_id,
-      isSidesSwapped
+      isSidesSwapped,
+      isHomeTeam
     );
     const endNorm =
       a.end_x != null && a.end_y != null
-        ? normalizeCoordinates(a.end_x, a.end_y, a.period_id, isSidesSwapped)
+        ? normalizeCoordinates(
+            a.end_x,
+            a.end_y,
+            a.period_id,
+            isSidesSwapped,
+            isHomeTeam
+          )
         : null;
     return {
       action_id: a.action_id,
@@ -163,7 +177,11 @@ export async function calculateMatchXtRatings(
       }
     } else if (DEFENSIVE_ACTIONS.has(action.action_type)) {
       if (action.result === 'SUCCESS') {
-        xtValue = startXt;
+        // 막아 낸 위협은 상대 팀의 것이라, 같은 자리를 상대 공격 방향으로 읽는다
+        xtValue =
+          xtGrid[XT_GRID_ROWS - 1 - startZone.row][
+            XT_GRID_COLS - 1 - startZone.col
+          ];
         category = 'defensive';
       }
     } else if (action.action_type === 'BAD_TOUCH') {

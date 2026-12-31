@@ -2,8 +2,14 @@
 
 import Image from 'next/image';
 
+import type { ActionSourceType } from '@/features/matches/api-prisma';
 import { useGoalQuery } from '@/hooks/useGoalQuery';
 import { shortenSeasonName } from '@/lib/utils';
+
+import PlayerRecordTabs, {
+  RecordTabMessage,
+  usePlayerRecordSource,
+} from './PlayerRecordTabs';
 
 interface CurrentSeasonData {
   season_id: number;
@@ -11,27 +17,35 @@ interface CurrentSeasonData {
   team: { team_id: number; team_name: string; logo: string | null } | null;
   is_goalkeeper: boolean;
   matches: number;
-  starters: number;
+  /** 직접 기록 탭에만 */
+  starters?: number;
+  /** AI 기록 탭에만 */
+  key_passes?: number;
+  saves?: number;
   goals: number;
   assists: number;
   yellow_cards: number;
   red_cards: number;
   clean_sheets: number;
   goals_conceded: number;
-  pk_saves: number;
+  /** 직접 기록 탭에만(승부차기) */
+  pk_saves?: number;
   avg_rating: number | null;
   avg_xt_rating: number | null;
 }
 
 async function fetchCurrentSeason(
-  playerId: number
+  playerId: number,
+  source: ActionSourceType
 ): Promise<{ data: CurrentSeasonData | null }> {
   const res = await fetch(
-    `/api/stats/player-current-season?player_id=${playerId}`
+    `/api/stats/player-current-season?player_id=${playerId}${source === 'AI' ? '&source=AI' : ''}`
   );
   if (!res.ok) throw new Error('Failed to fetch current season');
   return res.json();
 }
+
+fetchCurrentSeason.queryKey = 'player-current-season';
 
 function RatingBadge({ value }: { value: number | null }) {
   if (!value) return <p className="text-[16px] font-medium text-gray-400">-</p>;
@@ -51,11 +65,26 @@ function RatingBadge({ value }: { value: number | null }) {
 }
 
 export default function CurrentSeasonCard({ playerId }: { playerId: number }) {
-  const { data } = useGoalQuery(fetchCurrentSeason, [playerId], {
-    staleTime: 5 * 60 * 1000,
-  });
+  // 직접 기록 응답은 카드 머리말(시즌·팀)과 AI 탭을 보일지 판단에도 쓴다
+  const { data: manual } = useGoalQuery(
+    fetchCurrentSeason,
+    [playerId, 'MANUAL'],
+    { staleTime: 5 * 60 * 1000 }
+  );
+  const seasonId = manual?.data?.season_id;
+  const record = usePlayerRecordSource(playerId, (s) => ({
+    ai: seasonId != null && s.ai_season_ids.includes(seasonId),
+    manual: true,
+  }));
+  const isAi = record.source === 'AI';
+  const { data: ai, isLoading: isAiLoading } = useGoalQuery(
+    fetchCurrentSeason,
+    [playerId, 'AI'],
+    { staleTime: 5 * 60 * 1000, enabled: isAi }
+  );
 
-  const stats = data?.data;
+  const stats = manual?.data;
+  const shown = isAi ? ai?.data : stats;
 
   if (!stats) return null;
 
@@ -82,22 +111,39 @@ export default function CurrentSeasonCard({ playerId }: { playerId: number }) {
       </div>
 
       {/* Stats grid */}
-      {stats.is_goalkeeper ? (
-        <GoalkeeperStats stats={stats} />
+      <PlayerRecordTabs
+        record={record}
+        manualNote="공식 경기 기록과, 운영자가 기록한 플레이로 계산한 평점입니다."
+        aiNote="이 시즌에서 AI 기록이 있는 경기만 모았습니다."
+      />
+      {!shown ? (
+        <RecordTabMessage isLoading={isAiLoading} />
+      ) : shown.is_goalkeeper ? (
+        <GoalkeeperStats stats={shown} isAi={isAi} />
       ) : (
-        <FieldPlayerStats stats={stats} />
+        <FieldPlayerStats stats={shown} isAi={isAi} />
       )}
     </div>
   );
 }
 
-function FieldPlayerStats({ stats }: { stats: CurrentSeasonData }) {
+function FieldPlayerStats({
+  stats,
+  isAi,
+}: {
+  stats: CurrentSeasonData;
+  isAi: boolean;
+}) {
   return (
     <>
       <div className="grid grid-cols-4 divide-x divide-gray-100 border-b border-gray-100">
         <StatCell label="득점" value={stats.goals} />
         <StatCell label="어시스트" value={stats.assists} />
-        <StatCell label="선발" value={stats.starters} />
+        {isAi ? (
+          <StatCell label="키 패스" value={stats.key_passes ?? 0} />
+        ) : (
+          <StatCell label="선발" value={stats.starters ?? 0} />
+        )}
         <StatCell label="경기" value={stats.matches} />
       </div>
       <div className="grid grid-cols-4 divide-x divide-gray-100">
@@ -120,13 +166,23 @@ function FieldPlayerStats({ stats }: { stats: CurrentSeasonData }) {
   );
 }
 
-function GoalkeeperStats({ stats }: { stats: CurrentSeasonData }) {
+function GoalkeeperStats({
+  stats,
+  isAi,
+}: {
+  stats: CurrentSeasonData;
+  isAi: boolean;
+}) {
   return (
     <>
       <div className="grid grid-cols-4 divide-x divide-gray-100 border-b border-gray-100">
         <StatCell label="클린 시트" value={stats.clean_sheets} />
         <StatCell label="실점 수" value={stats.goals_conceded} />
-        <StatCell label="PK 선방" value={stats.pk_saves} />
+        {isAi ? (
+          <StatCell label="선방" value={stats.saves ?? 0} />
+        ) : (
+          <StatCell label="PK 선방" value={stats.pk_saves ?? 0} />
+        )}
         <div className="py-5 text-center">
           <RatingBadge value={stats.avg_rating} />
           <p className="mt-1 text-[14px] font-medium text-[#9F9F9F]">평점</p>
