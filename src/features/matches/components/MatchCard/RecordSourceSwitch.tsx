@@ -64,7 +64,7 @@ export default function RecordSourceSwitch({
           </button>
         ))}
       </div>
-      <p className="text-xs leading-relaxed text-gray-500">
+      <p className="break-keep text-xs leading-relaxed text-gray-500">
         {source === 'AI'
           ? `AI(${models.join(', ') || '모델 미상'})가 경기 영상을 보고 기록한 플레이로 계산했습니다(${reviewed ? '운영자 검수 완료' : '운영자 검수 전'}).${aiNote ? ` ${aiNote}` : ''}`
           : manualNote}

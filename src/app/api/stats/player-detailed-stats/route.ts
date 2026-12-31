@@ -473,6 +473,7 @@ export async function GET(request: NextRequest) {
       seasons: availableSeasons,
       season_id: targetSeasonId,
       total_players: totalPlayers,
+      ...(isAi ? { total_goalkeepers: totalGKs } : {}),
       is_goalkeeper: isGoalkeeper,
       data: stats,
     });

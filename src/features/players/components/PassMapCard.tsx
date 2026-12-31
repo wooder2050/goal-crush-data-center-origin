@@ -116,7 +116,9 @@ function normalizePasses(
   flipFirstHalf: boolean
 ): PassData[] {
   return passes.map((p) => {
-    const shouldFlip = flipFirstHalf ? p.period_id === 1 : p.period_id === 2;
+    // 연장 전반(3)·후반(4)도 전반·후반과 같은 방향
+    const isSecondHalf = p.period_id === 2 || p.period_id === 4;
+    const shouldFlip = flipFirstHalf !== isSecondHalf;
 
     if (shouldFlip) {
       return {

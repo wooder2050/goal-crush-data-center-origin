@@ -39,6 +39,8 @@ interface DetailedStatsResponse {
   seasons: SeasonOption[];
   season_id: number;
   total_players: number;
+  /** AI 기록 탭에만 — 골키퍼 지표는 골키퍼끼리 비교한다 */
+  total_goalkeepers?: number;
   is_goalkeeper: boolean;
   data: DetailedStatsData | null;
 }
@@ -509,7 +511,11 @@ export default function SeasonDetailedStatsCard({
       >
         <p className="text-[12px] text-gray-400">
           {stats?.matches ?? 0}경기 기준
-          {isAi && data ? ` · ${data.total_players}명 비교` : ''}
+          {isAi && data
+            ? data.is_goalkeeper
+              ? ` · ${data.total_players}명 비교(골키퍼 지표는 ${data.total_goalkeepers}명)`
+              : ` · ${data.total_players}명 비교`
+            : ''}
         </p>
         <div className="flex overflow-hidden rounded-lg border border-gray-200 text-[12px]">
           <button
